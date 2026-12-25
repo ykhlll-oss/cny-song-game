@@ -24,8 +24,8 @@ const phrases=s=>s.next?s.next.split(" ").map(t=>{const[p,at]=t.split("@"),cells
 const hints=(s,g)=>{const w=(s.h||"").split(" "),out={};let k=0;g.forEach((l,i)=>{if(w[i]&&w[i]!=="·")out[k]=w[i];k+=l.n});for(const q of quizzes(s,g))[...q.w].forEach((c,j)=>{out[q.k+j]=c});return out};
 // q 是三選一：每句挑一個詞，「從第幾個字開始,對的詞,錯的詞,錯的詞」。回傳 [{line:第幾句, k:從第幾顆星星開始, w:對的詞, opts:三個詞}]
 const quizzes=(s,g)=>{const p=(s.q||"").split(" ");let k=0;return g.map((l,i)=>{const[a,w,...no]=(p[i]||"").split(","),from=k;k+=l.n;return w&&+a+w.length<=l.n?{line:i,k:from+ +a,w,opts:[w,...no]}:null}).filter(Boolean)};
-// sub 是字幕在畫面上的位置：每句一段，「秒數:上,下,左,右,字數;…」，位置是千分之幾，- 是不知道，同一句分在不同秒數的用 / 隔開。一字提示照著它放大影片上的那一個字，遊戲裡不用存歌詞。回傳 {第幾顆星星: 位置}
-const spots=(s,g)=>{const p=(s.sub||"").split(" "),out={};let k=0;g.forEach((l,i)=>{const L=(p[i]||"").split("/").flatMap(part=>{const[t,b]=part.split(":");return(b?b.split(";"):[]).flatMap(x=>{const[y0,y1,x0,x1,n]=x.split(",").map(Number),w=(x1-x0)/n;return Array.from({length:n},(_,j)=>({t:+t,cx:(x0+w*(j+.5))/1000,cy:(y0+y1)/2000,w:w/1000,h:(y1-y0)/1000}))})});if(L.length===l.n)L.forEach((c,j)=>{out[k+j]=c});k+=l.n});return out};
+// sub 是字幕在畫面上的位置：每句一段，「秒數:上,下,左,右,字數;…」，字很快就換掉的寫成「秒數~看幾秒:」，位置是千分之幾，- 是不知道，同一句分在不同秒數的用 / 隔開。一字提示照著它放大影片上的那一個字，遊戲裡不用存歌詞。回傳 {第幾顆星星: 位置}
+const spots=(s,g)=>{const p=(s.sub||"").split(" "),out={};let k=0;g.forEach((l,i)=>{const L=(p[i]||"").split("/").flatMap(part=>{const[t,b]=part.split(":"),[at,d]=t.split("~").map(Number);return(b?b.split(";"):[]).flatMap(x=>{const[y0,y1,x0,x1,n]=x.split(",").map(Number),w=(x1-x0)/n;return Array.from({length:n},(_,j)=>({t:at,d:d||1.8,cx:(x0+w*(j+.5))/1000,cy:(y0+y1)/2000,w:w/1000,h:(y1-y0)/1000}))})});if(L.length===l.n)L.forEach((c,j)=>{out[k+j]=c});k+=l.n});return out};
 // 難度：至少要接幾個字。每高一級至少多接一句；一句一句加，不會停在半句
 const LEVELS=[["簡單",4,"接 1 句","暖身"],["中級",10,"接 2 句","主秀"],["困難",18,"接 3、4 句","安可"]];
 const goal=(s,level)=>{const all=phrases(s);let k=0,sum=0;for(const[,least]of LEVELS.slice(0,level+1))if(k<all.length)do sum+=all[k++].n;while(k<all.length&&sum<least);return all.slice(0,k)};
@@ -39,7 +39,7 @@ const times=(s,g,cut)=>{const b=beats(s),out=[];if(b.length>=total(g)&&Math.abs(
 // 一首歌的完整欄位；舊歌單或匯入檔缺的補預設值
 const clean=s=>({v:2,id:s.yt,cat:s.cat,title:s.title,artist:s.artist,yt:s.yt,start:s.start,cut:s.cut,cc:s.cc==="off"?"off":"auto",...(s.mine!=null&&{mine:+!!s.mine}),
  zoom:num(s.zoom,1,1,3),x:num(s.x,.5,0,1),y:num(s.y,.5,0,1),ar:num(s.ar,null,.4,3),
- hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:"",beat:typeof s.beat==="string"&&/^[\w+]*$/.test(s.beat)?s.beat:"",h:typeof s.h==="string"?s.h.slice(0,120):"",sub:typeof s.sub==="string"&&/^[-\d.,:;/ ]*$/.test(s.sub)?s.sub:"",q:typeof s.q==="string"?s.q.slice(0,300):"",noad:+!!s.noad});
+ hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:"",beat:typeof s.beat==="string"&&/^[\w+]*$/.test(s.beat)?s.beat:"",h:typeof s.h==="string"?s.h.slice(0,120):"",sub:typeof s.sub==="string"&&/^[-~\d.,:;/ ]*$/.test(s.sub)?s.sub:"",q:typeof s.q==="string"?s.q.slice(0,300):"",noad:+!!s.noad});
 // 第一版存的歌沒有 v：內建的換成有繁體字幕的新影片，自己加的、改過名字的、刪掉的都照舊
 const upgrade=a=>{const seen=new Set();return a.map(s=>{const i=s.v?-1:V1_SONGS.findIndex(x=>x[0]===s.yt),d=DEFAULT_SONGS[i];if(!d)return clean(s);
  const mine=s.yt===d.yt&&s.cut!==+V1_SONGS[i][1];return clean({...d,cat:s.cat,title:s.title,artist:s.artist,...(mine&&{start:s.start,cut:s.cut,hide:null})})}).filter(s=>!seen.has(s.yt)&&seen.add(s.yt))};
@@ -336,7 +336,7 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  // 放大影片上的一個字，看一秒半，再回到題目
  function zoom(k){const c=spot[k];let open=false;phase="spot";hush();keys={};hider.hidden=true;setCtl();mood("nervous","翻開第 "+(k+1)+" 個字…");cover(led("nervous",el("div",{class:"t1"},"翻字中…")));quiet(true);
   const end=()=>{if(phase!=="spot")return;stopAll();show(s);cells?.querySelectorAll("i")[k]?.classList.add("show");count();mood("win","想起來了嗎？")};
-  playFrom(s,Math.max(0,c.t-ahead([c],1)),c.t+1.8,end,t=>{if(open||t<c.t-.15||P.ad)return;open=true;cover(el("div",{class:"spot"}),el("div",{class:"which"},"第 "+(k+1)+" 個字"));$("#cover").classList.add("hole");view={...s,spot:c};place();sfx("star",4)},0)}
+  playFrom(s,Math.max(0,c.t-ahead([c],1)),c.t+c.d,end,t=>{if(open||t<c.t-.05||P.ad)return;open=true;cover(el("div",{class:"spot"}),el("div",{class:"which"},"第 "+(k+1)+" 個字"));$("#cover").classList.add("hole");view={...s,spot:c};place();sfx("star",4)},0)}
  // 找人救援：請別隊幫唱（唱對平分紅包）、現場一起唱、傳 LINE 給不在場的人。選好才算用掉
  function rescue(){phase="ask";stopAll();keys={};hider.hidden=true;mood("lose","救命啊，誰會唱？");cover(led("lose",el("div",{class:"t1"},"救命啊！"),el("div",{class:"t2"},"要找誰？")));
   const use=(more,say1,snd="clone")=>{h.rescue=0;keep();remain=Math.max(0,remain)+more;sfx(snd);count();mood("win",say1)}, others=G.teams.filter(t=>t!==team());
