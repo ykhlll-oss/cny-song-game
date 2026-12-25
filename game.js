@@ -39,14 +39,14 @@ const times=(s,g,cut)=>{const b=beats(s),out=[];if(b.length>=total(g)&&Math.abs(
 // 一首歌的完整欄位；舊歌單或匯入檔缺的補預設值
 const clean=s=>({v:2,id:s.yt,cat:s.cat,title:s.title,artist:s.artist,yt:s.yt,start:s.start,cut:s.cut,cc:s.cc==="off"?"off":"auto",...(s.mine!=null&&{mine:+!!s.mine}),
  zoom:num(s.zoom,1,1,3),x:num(s.x,.5,0,1),y:num(s.y,.5,0,1),ar:num(s.ar,null,.4,3),
- hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:"",beat:typeof s.beat==="string"&&/^[\w+]*$/.test(s.beat)?s.beat:"",h:typeof s.h==="string"?s.h.slice(0,120):"",sub:typeof s.sub==="string"&&/^[-~\d.,:;/ ]*$/.test(s.sub)?s.sub:"",q:typeof s.q==="string"?s.q.slice(0,300):"",noad:+!!s.noad});
+ hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),hx:Array.isArray(s.hx)&&s.hx.length===2&&s.hx.every(Number.isFinite)&&s.hx[0]<s.hx[1]?s.hx.map(v=>num(v,0,0,1)):null,next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:"",beat:typeof s.beat==="string"&&/^[\w+]*$/.test(s.beat)?s.beat:"",h:typeof s.h==="string"?s.h.slice(0,120):"",sub:typeof s.sub==="string"&&/^[-~\d.,:;/ ]*$/.test(s.sub)?s.sub:"",q:typeof s.q==="string"?s.q.slice(0,300):"",noad:+!!s.noad});
 // 第一版存的歌沒有 v：內建的換成有繁體字幕的新影片，自己加的、改過名字的、刪掉的都照舊
 const upgrade=a=>{const seen=new Set();return a.map(s=>{const i=s.v?-1:V1_SONGS.findIndex(x=>x[0]===s.yt),d=DEFAULT_SONGS[i];if(!d)return clean(s);
  const mine=s.yt===d.yt&&s.cut!==+V1_SONGS[i][1];return clean({...d,cat:s.cat,title:s.title,artist:s.artist,...(mine&&{start:s.start,cut:s.cut,hide:null})})}).filter(s=>!seen.has(s.yt)&&seen.add(s.yt))};
 const MINE="自己加的歌";
 const DEF=DEFAULT_SONGS.map(clean), name=s=>s.title+"／"+s.artist, twin=s=>DEF.find(d=>d.yt===s.yt)||DEF.find(d=>name(d)===name(s));
 // 存檔裡 mine:1 是自己加的或改過的歌，照存的用；其他的一律換成網站上最新的內建版本。更早的存檔沒有 mine，和內建不同的就當成改過
-const VIEW=["yt","title","artist","start","cut","cc","zoom","x","y","hideAt","hide"], same=(a,b)=>VIEW.every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
+const VIEW=["yt","title","artist","start","cut","cc","zoom","x","y","hideAt","hide","hx"], same=(a,b)=>VIEW.every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
 const settle=a=>{const has=new Set();return upgrade(a).map(s=>{const d=twin(s);if(d&&s.cat==="千禧年代")s={...s,cat:d.cat};if(s.mine===1&&d&&s.yt===d.yt&&Math.abs(s.cut-d.cut)<.05&&(!s.next||s.next===d.next))s={...s,next:d.next,beat:d.beat,h:d.h,sub:d.sub,q:d.q};if(d&&s.yt===d.yt)s={...s,noad:d.noad};return s.mine===1?s:d?(s.mine===0||same(s,d)?{...d}:{...s,mine:1}):s.mine===0?null:{...s,mine:1}}).filter(s=>s&&!has.has(s.yt)&&has.add(s.yt))};
 const saved=load("songs",null), stored=Array.isArray(saved)&&saved.length>0;
 const builtin=()=>DEF.map(d=>({...d})); // 複製一份，改歌單時不會動到內建的
@@ -131,7 +131,7 @@ function place(){const s=$("#slot"),c=$("#cover");if(!s)return;arrange();if(wrap
   x=at(W,w,view.x??.5),y=at(H,h,view.y??.5),b=!plain&&view.ar&&!P.ccOn?BAR:0,f=$("#yt");
  if(f)Object.assign(f.style,{left:x+"px",top:y-b+"px",width:w+"px",height:h+2*b+"px"});
  if(f){const c=!plain&&view.spot;if(c){const k=Math.min(H*.66/(c.h*h),W*.44/(c.w*w)),px=x+c.cx*w,py=y+c.cy*h;f.style.transform=`translate(${W/2-x-k*(px-x)}px,${H/2-(y-b)-k*(py-y+b)}px) scale(${k})`;const q=$(".spot");if(q)Object.assign(q.style,{width:k*c.w*w*1.04+"px",height:k*c.h*h*1.06+"px"})}else f.style.transform=""}
- if(view.hide){const[a,z]=view.hide;Object.assign(hider.style,{top:y+a*h+"px",height:(z-a)*h+"px",fontSize:Math.min((z-a)*h*.5,H*.12)+"px"})}}
+ if(view.hide){const[a,z]=view.hide,[l,r]=view.hx||[0,1],X=view.hx?x+l*w:0;Object.assign(hider.style,{left:X+"px",width:(view.hx?(r-l)*w:W)+"px",right:"auto",top:y+a*h+"px",height:(z-a)*h+"px",fontSize:Math.min((z-a)*h*.5,H*.12,(view.hx?(r-l)*w:W)/7)+"px"})}}
 addEventListener("resize",place);
 const show=s=>{view=s;hider.hidden=true;place()};
 function cover(...k){$("#cover")?.remove();if(k.length)document.body.append(el("div",{id:"cover"},...k));place()}
