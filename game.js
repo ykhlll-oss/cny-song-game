@@ -60,7 +60,7 @@ let G=null,keys={},timers=[],run=0;
 const cats=()=>[...new Set([...DEFAULT_CATS,...songs.map(s=>s.cat)])].filter(c=>songs.some(s=>s.cat===c));
 var tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),4000)}
 function screen(...k){clear();wrap.hidden=true;$("#cover")?.remove();keys={};dirty=false;app.replaceChildren(...k);if(!$(".home"))enter();scrollTo(0,0)}
-function clear(){run++;timers.forEach(clearInterval);timers=[];if(P.ready)try{P.yt.pauseVideo();quiet(false)}catch{}}
+function clear(){run++;ear?.();timers.forEach(clearInterval);timers=[];if(P.ready)try{P.yt.pauseVideo();quiet(false)}catch{}}
 // 每個畫面左上角都有「‹ 首頁」，手機的返回鍵也會回首頁。玩到一半離開，這一局會留著，首頁可以接著玩
 let deep=false,popping=false,dirty=false,kept=load("game",null); // dirty：編輯畫面有還沒儲存的內容
 const enter=()=>{if(!deep&&!popping){deep=true;history.pushState(null,"")}};
@@ -171,8 +171,8 @@ function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{if(on!==P.ad)P.wa
    if(!seen)return;if(seen>1&&now-seen>1500){seen=1;captions(true)}
    tick?.(c);if((to!=null&&c>=to)||st===0){clearInterval(iv);done?.(c)}},50);timers.push(iv)};
  P.ready?start():P.onready=start}
-const stopAll=()=>{timers.forEach(clearInterval);timers=[];if(P.ready){P.yt.pauseVideo();quiet(false)}};
-const hush=()=>{timers.forEach(clearInterval);timers=[]}; // 要馬上接著播別的地方，就不用先暫停
+const stopAll=()=>{timers.forEach(clearInterval);timers=[];ear?.();if(P.ready){P.yt.pauseVideo();quiet(false)}};
+const hush=()=>{timers.forEach(clearInterval);timers=[];ear?.()}; // 要馬上接著播別的地方，就不用先暫停
 // YouTube 每次換地方播，正中間都會留一個圖示，大約四秒才消失。要看的字剛好在正中間，就提早一點開始播，等圖示不見了再打開
 const ahead=(cs,least)=>{const f=$("#yt"),W=f?.offsetWidth||0,H=W*9/16;return cs.some(c=>c&&Math.abs(c.cx-.5)*W<34+c.w*W/2&&Math.abs(c.cy-.5)*H<34+c.h*H/2)?4.4:least};
 // 主角：小羊主唱（c）和黑貓主唱（n）。一張圖排好一格一格的動作，照時間換格子。[幾格, 每格幾毫秒]，每排四格
@@ -280,6 +280,26 @@ function picks(t){const three=shuffle([...t.songs]).slice(0,3);let open=false;
  screen(el("section",{class:"boardp"},el("div",{class:"top"},homeBtn(),el("h2",{},"第 "+dish()+" 首"),el("span",{class:"tag"},pic("env"),cash(G.per))),el("div",{class:"mid land",style:`--a:${t.lp[0]};--b:${t.lp[1]}`},el("span",{class:"vinyl spin"}),el("div",{},el("h2",{},t.name),el("p",{},team().name+"挑一首會唱的"))),
   el("div",{class:"plates"},three.map((s,i)=>{const w=total(goal(s,cfg.level)),b=el("button",{type:"button",class:"plate",onclick:()=>{if(open)return;open=true;b.classList.add("open");sfx("chest");G.used.add(s.id);keep();const my=run;setTimeout(()=>my===run&&song(s,t),620)}},el("span",{class:"no"},"ABC"[i]),el("div",{},el("b",{},s.title),el("small",{},s.artist+(w?"・接 "+w+" 個字":""))));b.dataset.own=1;return b})),
   el("div",{class:"row",style:"justify-content:center;margin:auto"},t.songs.length>3&&btn("換三首",()=>picks(t),"line"),btn("回點唱機",board,"line"))))}
+// 唱給手機聽：手機把聲音變成字（iPhone 用 Apple 的、Android 和電腦用 Google 的語音辨識），再照順序填進星星。只認國語。遊戲不錄音，也不存聽到的字
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition, HEAR=45; // 一次最多聽幾秒
+let ear=null, deaf=false; // ear：正在聽的話，叫它就會停；deaf：上一次什麼都沒聽到
+const SAME=["妳你","她他它牠祂","的得地","在再","做作","裡里裏","著着","啊阿呀","哪那","份分","臺台","嗎嘛","喔哦噢","吧罷","煙菸"];
+const akin=(a,b)=>a.toLowerCase()===b.toLowerCase()||SAME.some(t=>t.includes(a)&&t.includes(b));
+const tokens=t=>(t.match(/[A-Za-z']+|\d|\p{Script=Han}/gu)||[]).map(c=>/\d/.test(c)?"零一二三四五六七八九"[c]:c);
+// 把聽到的字排進 n 顆星星：認得的字（clue）當定位點，中間照順序填。回傳 Map(第幾顆 => 聽到的字)
+function lineUp(T,n,clue){const m=T.length,S=[],B=[];for(let i=0;i<=m;i++){S.push([]);B.push([]);for(let j=0;j<=n;j++){if(!i&&!j){S[0].push(0);B[0].push("");continue}
+  const c=[[i&&j?S[i-1][j-1]+(clue[j-1]?(akin(T[i-1],clue[j-1])?4:0):1):-1e9,"x"],[i?S[i-1][j]-.3:-1e9,"i"],[j?S[i][j-1]-(i===m?0:.2):-1e9,"j"]].reduce((a,b)=>b[0]>a[0]?b:a);S[i].push(c[0]);B[i].push(c[1])}}
+ const out=new Map();for(let i=m,j=n;i||j;){const b=B[i][j];if(b==="x"){out.set(j-1,T[i-1]);i--;j--}else b==="i"?i--:j--}return out}
+// 開始聽。on 每次聽到新的就叫一次，end 是聽完或出錯。手機一停頓就會自己結束，還沒按「唱完了」就接著聽
+function hear(on,end){let all="",cur="",rec=null,off=false,live=false,closing=false,tries=0,got=false;const t0=Date.now();
+ const finish=why=>{if(off)return;off=true;clearTimeout(cap);if(ear===quit)ear=null;try{rec?.abort()}catch{}deaf=!got;end(all+cur,why)}, quit=()=>{off=true;clearTimeout(cap);ear=null;try{rec?.abort()}catch{}}, stop=()=>{if(off||closing)return;closing=true;if(!live)return finish("");try{rec.stop()}catch{}setTimeout(()=>finish(""),900)}, cap=setTimeout(stop,HEAR*1e3);
+ const go=()=>{rec=new SR();rec.lang="zh-TW";rec.interimResults=true;rec.continuous=!TOUCH;
+  rec.onresult=e=>{if(off)return;cur=Array.from({length:e.results.length},(_,i)=>e.results[i][0].transcript).join("");if(cur)got=true;on(all+cur)};
+  rec.onerror=e=>{if(e.error!=="aborted"&&e.error!=="no-speech")finish(e.error)};
+  rec.onend=()=>{live=false;if(off)return;all+=cur;cur="";if(closing)return finish("");if(++tries>=4&&!got&&Date.now()-t0<4000)return finish("dead");setTimeout(()=>{if(!off&&!closing)go()},150)};
+  try{rec.start();live=true}catch{finish("start")}};
+ ear=quit;if(deaf&&IOS)try{const u=new SpeechSynthesisUtterance("嗯");u.volume=0;speechSynthesis.speak(u)}catch{} // iPhone 有時第二次就聽不到，先出個聲音可以叫醒它
+ go();return stop}
 // 一題：聽歌，要接的幾句變成「？？？」（影片照放，關掉聲音、蓋住字幕），歌再往下放兩句，然後停下來回到題目：想、求救、唱、對答案都在同一頁
 const LEAD=3, BACK=4.5; // 提早幾秒開始播（先看歌名，等 YouTube 的按鈕消失）、對答案時倒回幾秒
 const quiet=on=>{if(!P.ready||!!P.mute===on)return;P.mute=on;on?P.yt.mute():P.yt.unMute()};
@@ -289,12 +309,15 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  const g=goal(s,G.level??cfg.level),clue=hints(s,g),spot=spots(s,g),words=total(g),can=k=>k in clue||k in spot,endAt=g.at(-1)?.at??null; // g：這一題要接唱的句子。沒數過字數的歌是空的，照舊只說「下一句」
  const quiz=quizzes(s,g), live=!!cfg.flow&&!!endAt&&!sos, [n1,n2]=phrases(s).slice(g.length).map(l=>l.at), one1=endAt?(endAt-s.cut)/g.length:0, tail=live?Math.min(endAt+14,Math.max(endAt+5,(n2??(n1??endAt+one1)+one1)+.2)):null, at=Math.max(0,s.start-LEAD); // tail：再往下兩句放到哪裡
  let phase="",cutAt=s.cut,remain=0,cells=null,when=[];
+ const voice=!!SR&&words>0&&!/^台語/.test(s.cat), heard=new Map(); // heard：手機聽到的字，第幾顆星星 => 字
  const skip=()=>demoing?demo(G.n+1):from&&from.songs.some(x=>!G.used.has(x.id))?picks({...from,songs:from.songs.filter(x=>!G.used.has(x.id))}):board();
  const setCtl=(...k)=>{ctl.replaceChildren(...k.flat().filter(Boolean));place()}, say=(...t)=>{soup.querySelector(".hint")?.replaceChildren(...t);place()};
- const stars=(t,on)=>{cells=on&&words?grid(g):null;if(cells){const all=cells.querySelectorAll("i");if(h.hint!=null){cells.onclick=tapStar;all.forEach((n,k)=>{if(can(k))n.append(el("b",{class:"ask1"},"?"),k in clue?el("b",{class:"ch"+(clue[k].length>1?" en":"")},clue[k]):el("b",{class:"ch eye"},"再看"))})}shown.forEach(k=>all[k].classList.add("show"))}soup.replaceChildren(el("div",{class:"hint"},...t),...(cells?[cells]:[]),...(cells&&phase==="listen"&&(demoing||!G.turn)?[el("small",{},"一顆星星一個字")]:[]));place()};
+ const stars=(t,on)=>{cells=on&&words?grid(g):null;if(cells){const all=cells.querySelectorAll("i");if(h.hint!=null){cells.onclick=tapStar;all.forEach((n,k)=>{if(can(k))n.append(el("b",{class:"ask1"},"?"),k in clue?el("b",{class:"ch"+(clue[k].length>1?" en":"")},clue[k]):el("b",{class:"ch eye"},"再看"))})}shown.forEach(k=>all[k].classList.add("show"));paint()}soup.replaceChildren(el("div",{class:"hint"},...t),...(cells?[cells]:[]),...(cells&&phase==="listen"&&(demoing||!G.turn)?[el("small",{},"一顆星星一個字")]:[]));place()};
  P.err=()=>{phase="error";stopAll();cover(led("lose",el("div",{class:"t1"},"這支影片不能播"),el("div",{class:"t2"},"可能被下架了，換一首")));mood("lose","換一首，不扣求救");setCtl(btn("換下一首",skip,"go"));keys={}};
  P.wait=on=>{if(phase==="listen")mood(on?"wait":"sing",on?"歌快來了，先深呼吸":"聽好喔，等一下就換你");if((phase==="blank"||phase==="tail")&&!on)veil()};
  const turn=()=>helper?[helper.name+"來救援，唱對"+(G.total?"平分紅包":"都得分")]:words?["換"+(sos?"你":team().name)+"唱 ",el("b",{},String(words))," 個字"]:["下一句，換"+team().name+"！"];
+ // 聽到的字寫在藍色的星星上；對答案翻面以後，記得的字換成正確的，其他的還是寫聽到的
+ const paint=()=>cells?.querySelectorAll("i").forEach((n,k)=>{for(const b of n.querySelectorAll(".hw,.mine"))b.remove();const c=heard.get(k);n.classList.toggle("heard",!!c);if(c){const en=c.length>1?" en":"";n.append(el("b",{class:"hw"+en},c));if(!(k in clue))n.append(el("b",{class:"ch mine"+en},c))}});
  // ---- 求救 ----
  const shown=new Set(), tried=new Set(), left=()=>[...Array(words).keys()].filter(k=>can(k)&&!shown.has(k)).length, quizLeft=()=>quiz.filter(q=>!tried.has(q)&&[...q.w].some((_,j)=>!shown.has(q.k+j)));
  const aid=(k,ic,t,d,fn,off)=>{const b=el("button",{type:"button",class:"aid "+k,disabled:!h[k]||!!off,onclick:fn},el("span",{class:"ai"},ic),el("b",{},t),el("small",{},h[k]?off||d:"用過了"));b.dataset.own=1;return b}, spend=(k,snd,fn)=>()=>{h[k]--;keep();sfx(snd);fn()};
@@ -307,7 +330,7 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  const march=c=>cells?.querySelectorAll("i").forEach((n,k)=>{const on=c>=(when[k]??1e9)-.05,past=c>=(when[k+1]??endAt)-.05;n.classList.toggle("now",on&&!past);n.classList.toggle("past",on&&past)});
  // iPhone 有時候一打開聲音，影片就自己停下來，幫它按一下播放
  const nudge=()=>{for(const t of[350,900])timers.push(setTimeout(()=>{if(phase==="tail"&&P.yt.getPlayerState?.()===2)P.yt.playVideo()},t))};
- const listen=()=>{phase="listen";quiet(false);let card=true;when=times(s,g,s.cut);mood("sing",demoing?"先聽歌，等一下換你唱":"聽好喔，等一下就換你");
+ const listen=()=>{phase="listen";heard.clear();quiet(false);let card=true;when=times(s,g,s.cut);mood("sing",demoing?"先聽歌，等一下換你唱":"聽好喔，等一下就換你");
   stars(words?["等一下，"+(sos?"看你會不會接 ":(demoing?"你":team().name)+"要唱 "),el("b",{},String(words))," 個字"]:["歌停下來，"+team().name+"接下一句"],true);cover(led("sing",el("div",{class:"t1"},s.title),el("div",{class:"t2"},s.artist)));
   const early=!words&&!demoing;setCtl(early&&btn(["現在停",kbd("空白鍵")],cut,"go"),early&&btn("重播",()=>{stopAll();listen()},"line"));keys=early?{" ":cut}:{}; // 有星星的歌要停在數好的地方，不能提早停
   playFrom(s,at,live?tail:s.cut,live?ask:cut,c=>{if(card){P.yt.setVolume(Math.min(100,Math.max(15,(c-at)*50)));if(c>=at+LEAD){card=false;P.yt.setVolume(100);cover()}}
@@ -317,9 +340,20 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  function ask(){if(phase!=="blank"&&phase!=="tail")return;stopAll();cutAt=s.cut;cells?.querySelectorAll("i").forEach(n=>n.classList.remove("now","past"));turnUp()}
  function turnUp(){phase="sing";sfx("stop");remain=(sos?60:cfg.secs)+Math.max(0,Math.round(g.length>1&&endAt?endAt-g[0].at:4*(g.length-1)));stars(turn(),true);count()}
  // 題目頁：大螢幕倒數，中間是要唱的星星，下面是求救和對答案
- function count(){phase="sing";hider.hidden=true;const num=el("div",{class:"sec"},String(remain)),ring=el("div",{class:"ring"},num);cover(led("wait",el("div",{class:"t1"},"換你唱！"),ring));if(remain>5||demoing)mood("wait",words?"忘詞了？下面都可以求救":"接下一句，唱完按下面");
-  setCtl(helps(),btn(["唱完了，對答案",kbd("空白鍵")],reveal,"go"));
+ function count(){phase="sing";hider.hidden=true;const num=el("div",{class:"sec"},String(remain)),ring=el("div",{class:"ring"},num);cover(led("wait",el("div",{class:"t1"},heard.size?"記下來了！":"換你唱！"),ring));if(remain>5||demoing)mood("wait",words?"忘詞了？下面都可以求救":"接下一句，唱完按下面");
+  setCtl(helps(),voice&&btn([icon("mic"),heard.size?"再唱一次":"唱給手機聽"],()=>load("mic",0)?listenTo():micAsk(),"mic"),btn([voice?"對答案":"唱完了，對答案",kbd("空白鍵")],reveal,"go"));
   keys={" ":reveal};timers.push(setInterval(()=>{if(remain<=0)return;remain--;num.textContent=remain;if(remain===5&&!demoing)mood("nervous","快點快點！");ring.classList.toggle("hurry",remain<=5&&remain>0);if(remain<=5&&remain>0)sfx("tick");if(!remain){sfx("late");num.textContent="時間到";ring.classList.add("over")}},1000))}
+ // 唱給手機聽：第一次先說清楚聲音會去哪裡，按了才開麥克風
+ function micAsk(){phase="ask";hush();keys={};cover(led("wait",el("div",{class:"t1"},"唱給手機聽"),el("div",{class:"t2"},"手機聽到什麼，就把字填進星星")));mood("wait","等一下會問能不能用麥克風，按「允許」");
+  setCtl(btn("好，開始聽",()=>{save("mic",1);listenTo()},"yes"),btn("先不用",()=>count(),"line"),el("p",{class:"small mice"},"聲音會傳給 "+(IOS?"Apple":"Google")+" 變成字。遊戲不錄音，也不會留下來。"))}
+ function listenTo(){phase="voice";hush();heard.clear();paint();const big=el("div",{class:"t1 ear"},"唱吧，我在聽！");cover(led("sing",big,el("div",{class:"t2"},"靠近手機，慢慢清唱最準")));mood("sing","我幫你記下來");say("聽到的字會寫在星星上");
+  const stop=hear(t=>{if(phase!=="voice")return;big.textContent=t.trim().slice(-14)||"唱吧，我在聽！";heard.clear();lineUp(tokens(t),words,clue).forEach((c,k)=>heard.set(k,c));paint()},(t,why)=>{if(phase!=="voice")return;
+   if(why&&!heard.size)return noEar(why);remain=Math.max(remain,12);count();if(heard.size){sfx("row");say("手機聽到 ",el("b",{},String(heard.size))," 個字，藍色的是你唱的");mood("win","對不對？按「對答案」")}else{say(...turn());mood("lose","沒聽到，靠近一點再唱一次")}});
+  setCtl(btn(["唱完了",kbd("空白鍵")],stop,"go"));keys={" ":stop}}
+ // 不能聽的時候，說清楚是哪裡擋住、要怎麼打開
+ function noEar(why){phase="ask";const block=/not-allowed/.test(why), [a,b]=why==="network"?["網路不穩，聽不到","先自己唱，大家一起判"]:why==="audio-capture"?["找不到麥克風","先自己唱，大家一起判"]:IOS&&APP?["App 裡面聽不到","用 Safari 打開這個遊戲，就可以唱給手機聽"]:INAPP?["這裡面聽不到","改用 Safari 或 Chrome 打開，就可以唱給手機聽"]:block?["麥克風沒有打開",IOS?"打開「設定」的「一般」，按「鍵盤」，把「啟用聽寫」打開":"按網址旁邊的圖示，把麥克風改成「允許」"]:["這支手機現在聽不到","先自己唱，大家一起判"];
+  cover(led("lose fold",el("div",{class:"t1"},a),el("div",{class:"t2"},b)));mood("lose","沒關係，自己唱也可以");say(...turn());
+  setCtl(btn("自己唱",()=>{remain=Math.max(remain,12);count()},"go"),IOS&&APP?btn("用 Safari 打開",()=>{navigator.clipboard?.writeText(OPEN).then(()=>toast("沒有跳過去的話，網址複製好了，打開 Safari 貼上"),()=>{});location.href="x-safari-"+OPEN},"line"):btn("再試一次",listenTo,"line"))}
  // 三選一：挑一句，大螢幕寫出少了哪個詞，三個詞選一個。選對就把那幾顆星星翻開
  function pickOne(){const q=quizLeft()[0],l=g[q.line],from=g.slice(0,q.line).reduce((t,x)=>t+x.n,0),opts=shuffle([...q.opts]),all=[...cells.querySelectorAll("i")];phase="pick";hush();keys={};cells.classList.remove("ask");tried.add(q);
   [...q.w].forEach((_,j)=>all[q.k+j].classList.add("miss"));const line=()=>el("div",{class:"gap",style:"--n:"+l.n},Array.from({length:l.n},(_,j)=>{const k=from+j,hole=k>=q.k&&k<q.k+q.w.length;return el("i",{class:hole?"hole":""},hole?"？":shown.has(k)&&clue[k]||"・")}));
@@ -349,7 +383,7 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  // 對答案：原唱唱到哪個字，那顆星星就翻過來，叮一聲。一句裡越後面音越高，唱完最後一顆就停
  const pitch=g.flatMap(l=>Array.from({length:l.n},(_,j)=>j));
  function light(c){if(!cells||!endAt)return;let hit=-1;cells.querySelectorAll("i").forEach((n,k)=>{if(c+.06>=(when[k]??1e9)&&!n.classList.contains("on")){n.classList.add("on");hit=k}});if(hit>=0)sfx("star",pitch[hit])}
- const original=()=>{phase="reveal";stopAll();cover();cells?.querySelectorAll("i").forEach(n=>n.classList.remove("on","now","past"));when=times(s,g,cutAt);say("聽原唱對答案");mood("nervous","對答案，好緊張…");playFrom(s,Math.max(0,cutAt-BACK),endAt,()=>{if(!endAt)return;stopAll();cells?.querySelectorAll("i").forEach(n=>n.classList.add("on"));sfx("row");cover(led("nervous",el("div",{class:"t1"},"唱對了嗎？"),el("div",{class:"t2"},words+" 個字都對才算")));mood("nervous","大家一起判！")},light)};
+ const original=()=>{phase="reveal";stopAll();cover();cells?.querySelectorAll("i").forEach(n=>n.classList.remove("on","now","past"));when=times(s,g,cutAt);heard.size?say("藍字是你唱的，和影片上的字幕比一比"):say("聽原唱對答案");mood("nervous","對答案，好緊張…");playFrom(s,Math.max(0,cutAt-BACK),endAt,()=>{if(!endAt)return;stopAll();cells?.querySelectorAll("i").forEach(n=>n.classList.add("on"));sfx("row");cover(led("nervous",el("div",{class:"t1"},"唱對了嗎？"),el("div",{class:"t2"},words+" 個字都對才算")));mood("nervous","大家一起判！")},light)};
  function reveal(){if(phase!=="sing")return;original();judge()}
  function judge(){if(sos){setCtl(btn("再聽一次",original,"go"),btn("看影片",()=>open(ytUrl(s.yt,s.cut-8),"_blank"),"line"),btn("我也要玩",goHome,"line"));keys={};mood("win","快打電話告訴他們！");return}
   setCtl(btn(["唱對了",kbd("Y")],()=>result(s,true,helper),"yes"),btn(["沒唱對",kbd("N")],()=>result(s,false),"no"),btn("再聽原唱",original,"line"),!TOUCH&&!words&&btn("以後都停在這裡",()=>{Object.assign(s,{mine:1,cut:Math.round(cutAt*10)/10});s.start=Math.min(s.start,Math.max(0,s.cut-10));keepSongs();toast("記住了，《"+s.title+"》停在 "+s.cut+" 秒")},"line"));
@@ -384,7 +418,7 @@ function sos(yt,lv){const s=DEF.find(d=>d.yt===yt);if(!s){home();return toast("�
 let installer=null, dev=IOS?"iPhone":TOUCH?"Android":"電腦"; // installer：Android 的 Chrome 准許安裝時給的，拿來做「安裝」按鈕
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();installer=e;$("#h-app")?.replaceWith(howInstall())});
 addEventListener("appinstalled",()=>{installer=null;toast("裝好了，到主畫面找「接歌王」")});
-const ICONS={share:"M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3",more:"M5 12h.01M12 12h.01M19 12h.01",dots:"M12 5v.01M12 12v.01M12 19v.01",plus:"M4 4h16v16H4zM12 8v8M8 12h8",eye:"M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6",again:"M4.5 4.5v5.2h5.2M5 9.5A8 8 0 1 1 4 13.5",people:"M9 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4M2.5 20.5c0-4 2.9-6 6.5-6s6.5 2 6.5 6M18.5 7.5v7M15 11h7"};
+const ICONS={mic:"M12 3a3.2 3.2 0 0 0-3.2 3.2v5a3.2 3.2 0 0 0 6.4 0v-5A3.2 3.2 0 0 0 12 3M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7",share:"M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3",more:"M5 12h.01M12 12h.01M19 12h.01",dots:"M12 5v.01M12 12v.01M12 19v.01",plus:"M4 4h16v16H4zM12 8v8M8 12h8",eye:"M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6",again:"M4.5 4.5v5.2h5.2M5 9.5A8 8 0 1 1 4 13.5",people:"M9 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4M2.5 20.5c0-4 2.9-6 6.5-6s6.5 2 6.5 6M18.5 7.5v7M15 11h7"};
 const icon=k=>{const n=el("span",{class:"ico"});n.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICONS[k]+'"/></svg>';return n};
 const steps=(...t)=>el("ol",{class:"steps"},t.map(x=>el("li",{},x)));
 const share=async()=>{const text="過年接歌遊戲，點開就能玩";try{if(navigator.share)return await navigator.share({title:"圍爐接歌王",text,url:OPEN});await navigator.clipboard.writeText(text+"："+OPEN);toast("網址複製好了，貼到 LINE 就能傳")}catch(e){if(e.name!=="AbortError")toast("請複製這個網址："+OPEN)}};
@@ -400,13 +434,13 @@ function howInstall(){const line=/\bLine\//i.test(UA);
 function help(){screen(el("section",{class:"guide"},topbar("使用教學"),
  el("div",{class:"row"},[["裝成 App","app"],["怎麼玩","play"],["怎麼加歌","add"],["遇到問題","ask"]].map(([t,k])=>btn(t,()=>$("#h-"+k).scrollIntoView(),"line"))),
  howInstall(),
- el("div",{class:"panel",id:"h-play"},el("h3",{},"怎麼玩"),steps("選怎麼比。「分隊對抗」各隊輪流上台，「挑戰十首」一隊連唱十首。","填今天準備發多少紅包，選唱對一題拿多少，打上隊名，按「開演」。","輪到的那一隊在點唱機挑一張唱片，再挑一首會唱的歌。","歌唱到一半，大螢幕會變成「？？？」，那幾句的聲音和字幕都藏起來。歌再往下放兩句，然後停下來。","回到題目：一顆星星一個字，把藏起來的那幾句唱出來。忘詞就用下面的求救。","唱完按「對答案」，聽原唱、看字幕。大家判斷，按「唱對了」或「沒唱對」。","唱對就拿走這一題的紅包，沒唱對就不發，換下一隊。","最後每一隊都有一張演唱會海報，上面是贏到的紅包。"),
+ el("div",{class:"panel",id:"h-play"},el("h3",{},"怎麼玩"),steps("選怎麼比。「分隊對抗」各隊輪流上台，「挑戰十首」一隊連唱十首。","填今天準備發多少紅包，選唱對一題拿多少，打上隊名，按「開演」。","輪到的那一隊在點唱機挑一張唱片，再挑一首會唱的歌。","歌唱到一半，大螢幕會變成「？？？」，那幾句的聲音和字幕都藏起來。歌再往下放兩句，然後停下來。","回到題目：一顆星星一個字，把藏起來的那幾句唱出來。忘詞就用下面的求救。","唱完按「對答案」，聽原唱、看字幕。大家判斷，按「唱對了」或「沒唱對」。國語歌也可以按「唱給手機聽」，手機會把聽到的字寫在星星上。","唱對就拿走這一題的紅包，沒唱對就不發，換下一隊。","最後每一隊都有一張演唱會海報，上面是贏到的紅包。"),
   el("p",{},"不想等的話，看到「？？？」就按「不等了，現在唱」。開演前也可以改成「馬上唱」，歌一到就停。"),
   el("p",{},"難度有三種："+LEVELS.map(([t,,d])=>t+d).join("，")+"。點唱機下面隨時可以換，輪到長輩或小孩就選簡單。"),
   el("p",{},"卡住的時候可以求救："),el("dl",{},[["一字提示","點任何一顆星星，就會翻開那個字，每隊一局 3 次。翻過的可以再點一次看。"],["三選一","少了一個詞，從三個裡面選一個。選對就翻開，每隊一局 3 次。"],["偷看一眼","看一下下一句的字幕，每隊一局 1 次。"],["再聽一次","歌從頭再放一遍，每隊一局 1 次。"],["找人救援","請別隊幫唱，唱對兩隊平分紅包。也可以現場大家一起唱，或傳 LINE 給不在場的親戚，他們點開就聽得到這一題。每隊一局 1 次。"]].flatMap(([q,a])=>[el("dt",{},q),el("dd",{},a)])),el("p",{},"遊戲只幫忙記帳，紅包還是要大人自己包。"),btn("試唱一首",()=>demo(),"go")),
  el("div",{class:"panel",id:"h-add"},el("h3",{},"怎麼加歌"),steps("打開 YouTube，找到想加的歌。選畫面上有歌詞的，大家才看得到答案。","按影片下面的「分享」，再按「複製連結」。","回到遊戲，按「歌單」，再按「加一首」，貼上連結。","歌會開始播，聽到要停的地方，按「停在這裡」。","想要有星星，就填後面幾句各有幾個字。不填也能玩。","確認歌名，按「儲存」。"),
   el("p",{},"加好的歌在「"+MINE+"」這一類，只有你這支手機看得到。想讓大家都有，把 YouTube 連結傳給分享這個遊戲給你的人。"),btn("加一首",()=>edit(null),"go")),
- el("div",{class:"panel",id:"h-ask"},el("h3",{},"遇到問題"),el("dl",{},[["歌沒有自己開始","點一下影片。手機的第一首歌要親手點，才會有聲音。"],["沒有聲音","把手機音量調大，也看看有沒有開靜音。iPhone 開靜音時，歌還有聲音，音效會不見。"],["音效太吵","首頁的「音效」按一下就關掉，歌不受影響。"],["不小心離開了","首頁按「繼續演唱」，紅包都還在。"],["還是跳出廣告","廣告是 YouTube 放的，遊戲關不掉。遊戲平常只挑沒掛廣告的影片，如果還是遇到，按「略過」就會接著唱。"],["停的地方怪怪的","到「歌單」找到那首，按「調整」，放到對的地方按「停在這裡」，填上後面幾句的字數，再按「儲存」。"],["影片不能播","按「換下一首」，不會扣求救。"]].flatMap(([q,a])=>[el("dt",{},q),el("dd",{},a)])),btn("把遊戲傳給別人",share,"line"),el("p",{class:"small"},"人物和舞台都是為這個遊戲畫的，沒有用任何動漫作品的角色。"))))}
+ el("div",{class:"panel",id:"h-ask"},el("h3",{},"遇到問題"),el("dl",{},[["歌沒有自己開始","點一下影片。手機的第一首歌要親手點，才會有聲音。"],["沒有聲音","把手機音量調大，也看看有沒有開靜音。iPhone 開靜音時，歌還有聲音，音效會不見。"],["音效太吵","首頁的「音效」按一下就關掉，歌不受影響。"],["不小心離開了","首頁按「繼續演唱」，紅包都還在。"],["還是跳出廣告","廣告是 YouTube 放的，遊戲關不掉。遊戲平常只挑沒掛廣告的影片，如果還是遇到，按「略過」就會接著唱。"],["手機聽不到我唱","靠近手機、慢慢清唱，歌聲比講話難認，聽錯幾個字很正常，對錯還是大家判。iPhone 要用 Safari 打開，裝成 App 的有的版本不給用。還要到「設定」的「一般」，按「鍵盤」，打開「啟用聽寫」。台語歌手機聽不懂，不會出現這個按鈕。"],["停的地方怪怪的","到「歌單」找到那首，按「調整」，放到對的地方按「停在這裡」，填上後面幾句的字數，再按「儲存」。"],["影片不能播","按「換下一首」，不會扣求救。"]].flatMap(([q,a])=>[el("dt",{},q),el("dd",{},a)])),btn("把遊戲傳給別人",share,"line"),el("p",{class:"small"},"人物和舞台都是為這個遊戲畫的，沒有用任何動漫作品的角色。"))))}
 // 歌單
 const ytId=u=>{u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/);return m?m[1]:null};
 const ytUrl=(id,t)=>"https://www.youtube.com/watch?v="+id+(t?"&t="+Math.floor(t)+"s":"");
