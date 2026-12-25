@@ -149,7 +149,7 @@ function home(){const g=restore();if(location.hash)history.replaceState(null,"",
  const mode=(k,c,a,b)=>el("button",{type:"button",class:"mode "+c,onclick:()=>{cfg.mode=k;setup()}},el("b",{},a),el("small",{},b));
  screen(el("section",{class:"home"},pic("lantern","lan l"),pic("lantern","lan r"),pic("title","title","圍爐接歌王"),el("div",{class:"hotbox"},say,h),
   el("div",{class:"modes"},g&&btn("繼續這一鍋",()=>resume(g),"yes big full"),mode("team","go","鴛鴦鍋","分隊對抗，搶紅包"),mode("ladder","red","十全大補鍋","一隊挑戰十道")),
-  el("div",{class:"more"},btn("試吃一首",()=>demo(),"line"),btn("怎麼玩",()=>help(),"line"),btn("歌單",()=>list(),"line"),btn("動漫版",()=>{location.href="../"},"line"),TOUCH&&!APP&&btn("裝成 App",()=>help(),"line"),document.fullscreenEnabled&&!TOUCH&&btn("全螢幕",()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),"line"))));fresh()}
+  el("div",{class:"more"},btn("試吃一首",()=>demo(),"line"),btn("怎麼玩",()=>help(),"line"),btn("歌單",()=>list(),"line"),btn("酒吧版",()=>{location.href="../"},"line"),btn("動漫版",()=>{location.href="../anime/"},"line"),TOUCH&&!APP&&btn("裝成 App",()=>help(),"line"),document.fullscreenEnabled&&!TOUCH&&btn("全螢幕",()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),"line"))));fresh()}
 // 網站有新版就自動換上；玩到一半、正在改歌時不打擾
 let looked=0;
 async function fresh(){if(LOCAL||!VER||playing||$(".edit")||Date.now()-looked<6e4)return;looked=Date.now();
