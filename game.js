@@ -24,10 +24,15 @@ const phrases=s=>s.next?s.next.split(" ").map(t=>{const[p,at]=t.split("@"),cells
 const LEVELS=[["簡單",4,"接 1 句","小辣"],["中級",10,"接 2 句","中辣"],["困難",18,"接 3、4 句","大辣"]];
 const goal=(s,level)=>{const all=phrases(s);let k=0,sum=0;for(const[,least]of LEVELS.slice(0,level+1))if(k<all.length)do sum+=all[k++].n;while(k<all.length&&sum<least);return all.slice(0,k)};
 const total=g=>g.reduce((t,l)=>t+l.n,0);
+// beat 是每個字唱出來的時間：和前一個字差幾個 0.05 秒，第一個字從停歌的地方算起。一個符號一個字（0-9a-zA-Z 是 0 到 61），前面有 + 就再加 62
+const B62="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const beats=s=>{let t=0,add=0;const out=[];for(const c of s.beat||""){if(c==="+"){add+=62;continue}t+=add+B62.indexOf(c);add=0;out.push(s.cut+t/20)}return out};
+// 沒有 beat 的歌用估的：一句裡的字平均分，最後一個字拉長一點
+const times=(s,g,cut)=>{const b=beats(s),out=[];if(b.length>=total(g)&&Math.abs(cut-s.cut)<.6)return b;let from=cut;for(const l of g){if(l.at==null)break;const u=(l.at-from)/(l.n+1.2);for(let j=0;j<l.n;j++)out.push(from+u*(j+.4));from=l.at}return out};
 // 一首歌的完整欄位；舊歌單或匯入檔缺的補預設值
 const clean=s=>({v:2,id:s.yt,cat:s.cat,title:s.title,artist:s.artist,yt:s.yt,start:s.start,cut:s.cut,cc:s.cc==="off"?"off":"auto",...(s.mine!=null&&{mine:+!!s.mine}),
  zoom:num(s.zoom,1,1,3),x:num(s.x,.5,0,1),y:num(s.y,.5,0,1),ar:num(s.ar,null,.4,3),
- hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:""});
+ hide:Array.isArray(s.hide)&&s.hide.length===2&&s.hide.every(Number.isFinite)&&s.hide[0]<s.hide[1]?s.hide.map(v=>num(v,0,0,1)):null,hideAt:num(s.hideAt,0,0,1e5),next:typeof s.next==="string"&&NEXT.test(s.next)?s.next:"",beat:typeof s.beat==="string"&&/^[\w+]*$/.test(s.beat)?s.beat:"",noad:+!!s.noad});
 // 第一版存的歌沒有 v：內建的換成有繁體字幕的新影片，自己加的、改過名字的、刪掉的都照舊
 const upgrade=a=>{const seen=new Set();return a.map(s=>{const i=s.v?-1:V1_SONGS.findIndex(x=>x[0]===s.yt),d=DEFAULT_SONGS[i];if(!d)return clean(s);
  const mine=s.yt===d.yt&&s.cut!==+V1_SONGS[i][1];return clean({...d,cat:s.cat,title:s.title,artist:s.artist,...(mine&&{start:s.start,cut:s.cut,hide:null})})}).filter(s=>!seen.has(s.yt)&&seen.add(s.yt))};
@@ -35,13 +40,13 @@ const MINE="自己加的歌";
 const DEF=DEFAULT_SONGS.map(clean), name=s=>s.title+"／"+s.artist, twin=s=>DEF.find(d=>d.yt===s.yt)||DEF.find(d=>name(d)===name(s));
 // 存檔裡 mine:1 是自己加的或改過的歌，照存的用；其他的一律換成網站上最新的內建版本。更早的存檔沒有 mine，和內建不同的就當成改過
 const VIEW=["yt","title","artist","start","cut","cc","zoom","x","y","hideAt","hide"], same=(a,b)=>VIEW.every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
-const settle=a=>{const has=new Set();return upgrade(a).map(s=>{const d=twin(s);if(d&&s.cat==="千禧年代")s={...s,cat:d.cat};if(s.mine===1&&!s.next&&d&&s.yt===d.yt&&Math.abs(s.cut-d.cut)<.05)s={...s,next:d.next};return s.mine===1?s:d?(s.mine===0||same(s,d)?{...d}:{...s,mine:1}):s.mine===0?null:{...s,mine:1}}).filter(s=>s&&!has.has(s.yt)&&has.add(s.yt))};
+const settle=a=>{const has=new Set();return upgrade(a).map(s=>{const d=twin(s);if(d&&s.cat==="千禧年代")s={...s,cat:d.cat};if(s.mine===1&&!s.next&&d&&s.yt===d.yt&&Math.abs(s.cut-d.cut)<.05)s={...s,next:d.next,beat:d.beat};if(d&&s.yt===d.yt)s={...s,noad:d.noad};return s.mine===1?s:d?(s.mine===0||same(s,d)?{...d}:{...s,mine:1}):s.mine===0?null:{...s,mine:1}}).filter(s=>s&&!has.has(s.yt)&&has.add(s.yt))};
 const saved=load("songs",null), stored=Array.isArray(saved)&&saved.length>0;
 const builtin=()=>DEF.map(d=>({...d})); // 複製一份，改歌單時不會動到內建的
 let songs=stored?settle(saved):builtin();
 if(stored){const known=load("known",null)??DEF.slice(0,33).map(name);songs.push(...builtin().filter(d=>!known.includes(name(d))&&!songs.some(s=>s.yt===d.yt||name(s)===name(d))))} // 補上存檔之後才新增的內建歌
 const keepSongs=()=>{save("songs",songs.map(s=>({mine:0,...s})));save("known",DEF.map(name))};
-let cfg=Object.assign({mode:"team",teams:["爸爸隊","媽媽隊"],rounds:5,secs:15,level:1,prize:3000,roll:true},load("cfg",{})); // prize：紅包總額，0 是不發錢；roll：沒唱對的紅包滾進下一道
+let cfg=Object.assign({mode:"team",teams:["爸爸隊","媽媽隊"],rounds:5,secs:15,level:1,prize:3000},load("cfg",{})); // prize：今天最多發多少紅包，0 是不發錢；per：唱對一題拿多少，own：per 是自己填的
 if(!LEVELS[cfg.level])cfg.level=1;
 let G=null,keys={},timers=[],run=0;
 const cats=()=>[...new Set([...DEFAULT_CATS,...songs.map(s=>s.cat)])].filter(c=>songs.some(s=>s.cat===c));
@@ -58,7 +63,7 @@ addEventListener("popstate",()=>{if(popping){popping=false;if(!$(".home"))enter(
 const homeBtn=()=>btn("‹ 首頁",goHome,"line homebtn"), topbar=(t,...r)=>el("div",{class:"top"},homeBtn(),el("h2",{},t),...r);
 const keep=()=>{if(G&&G.mode!=="demo"){kept={...G,used:[...G.used],teams:G.teams.map(t=>({...t,cards:t.cards.map(c=>c.id)}))};save("game",kept)}};
 const drop=()=>{kept=null;save("game",null)};
-const restore=()=>Array.isArray(kept?.teams)&&kept.teams.length&&Array.isArray(kept.pay)?{...kept,used:new Set(kept.used),teams:kept.teams.map(t=>({...t,cards:t.cards.map(id=>songs.find(s=>s.id===id)).filter(Boolean)}))}:null;
+const restore=()=>Array.isArray(kept?.teams)&&kept.teams.length&&(kept.per||kept.pay)?{...kept,per:kept.per??(kept.total?lucky(kept.total/kept.rounds/kept.teams.length):100),used:new Set(kept.used),teams:kept.teams.map(t=>({...t,cards:t.cards.map(id=>songs.find(s=>s.id===id)).filter(Boolean)}))}:null;
 // 音效
 let AC;function beep(seq){try{AC??=new AudioContext();AC.resume();let t=AC.currentTime+.02;for(const[f,d]of seq){const o=AC.createOscillator(),g=AC.createGain();o.type="triangle";o.frequency.value=f;g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d);t+=d*.7}}catch{}}
 // 玩的時候別讓手機自己關螢幕
@@ -95,7 +100,7 @@ const FLAT=matchMedia("(max-height:520px) and (orientation:landscape)"), WIDE=ma
 function arrange(){const g=$(".soup .cells"),st=$(".stage"),h=q=>$(q)?.offsetHeight||0;if(!st)return;const extra=g?h(".soup")-g.offsetHeight:h(".soup");
  if(WIDE.matches){st.classList.remove("nopal");return g&&fit(g,Math.max(80,innerHeight*.27-extra))}
  if(FLAT.matches)return g&&fit(g,st.clientHeight-h(".bar")-h(".ctl")-26-extra);
- const free=st.clientHeight-h(".bar")-h(".tv")-h(".ctl")-62-extra,need=g?g.children.length*46:0,pal=!$("#cover .duet")&&free-need>=100;st.classList.toggle("nopal",!pal);if(g)fit(g,Math.max(36,pal?free-Math.max(96,Math.min(200,(free-need)*.6)):free-4))}
+ const free=st.clientHeight-h(".bar")-h(".tv")-h(".ctl")-62-extra,need=g?g.children.length*46:0,pal=!$("#cover .duet")&&free-need>=100;st.classList.toggle("nopal",!pal);if(g)fit(g,Math.max(36,pal?free-Math.max(96,Math.min(200,(free-need)*.6)):free-4));if(pal)$(".pal").style.setProperty("--pw",Math.round(Math.min(250,$(".pal").clientHeight)*.94)+"px")}
 // 湯圓盡量大：先試一句排一列，太小才讓長的句子換行。只量排版的寬度，翻面放大的動畫不算
 function fit(g,room){const key=[room|0,g.clientWidth,innerWidth].join();if(g.key===key)return;g.key=key;const W=g.clientWidth+1,pad=()=>.44*parseFloat(g.style.getPropertyValue("--s"));
  const ok=w=>g.offsetHeight<=room&&[...g.children].every(d=>w?[...d.querySelectorAll("span>span")].every(n=>n.offsetWidth+pad()<=W):d.lastChild.offsetLeft+d.lastChild.offsetWidth-d.firstChild.offsetLeft+pad()<=W);
@@ -104,7 +109,7 @@ function fit(g,room){const key=[room|0,g.clientWidth,innerWidth].join();if(g.key
 document.fonts?.ready.then(()=>{const g=$(".soup .cells");if(g)g.key="";place()});
 const tip=t=>{const n=$("#tip");if(n){n.textContent=t;n.hidden=!t;place()}else if(t)toast(t)};
 // 從 from 播到 to。歌遲遲沒動（廣告、網路慢、iPhone 要親手點影片才准出聲）就把播放器整個露出來給人點，動了再收回
-function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{P.ad=on;wrap.classList.toggle("touch",on)};
+function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{if(on!==P.ad)P.wait?.(on);P.ad=on;wrap.classList.toggle("touch",on)};
  wrap.hidden=false;bare(false);tip("");show(s);const my=run;let seen=0,last=-1;
  const start=()=>{if(my!==run)return;P.cc=s.cc||"auto";P.yt.setVolume(vol);const again=P.cur===s.yt&&[1,2,3].includes(P.yt.getPlayerState?.());
   if(again){P.yt.seekTo(from,true);P.yt.playVideo()}else{P.cur=s.yt;P.yt.loadVideoById({videoId:s.yt,startSeconds:from})}
@@ -113,7 +118,7 @@ function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{P.ad=on;wrap.clas
    if(on&&last>=0&&c>last){moved=now;if(!seen){seen=now;if(!P.ad&&!again)P.auto=true;captions(true)}if(P.ad){bare(false);tip("")}}
    last=on?c:-1;
    const first=TOUCH&&!P.auto;
-   if(!P.ad&&st!==0&&now-moved>(first?2500:7000)&&(!seen||st!==2||$("#tip"))){bare(true);cover();tip(seen?"歌停住了，點一下影片繼續":first?"手機要先點一下影片，歌才會開始":"歌還沒開始。有廣告就等它播完或按略過，沒畫面就點一下影片");place()}
+   if(!P.ad&&st!==0&&now-moved>2800&&(!seen||st!==2||$("#tip"))){bare(true);cover();tip(seen?"歌停住了，點一下影片繼續":first?"手機要先點一下影片，歌才會開始":"廣告播完，歌就開始。有「略過」就按，沒畫面就點一下影片");place()}
    if(!seen)return;if(seen>1&&now-seen>1500){seen=1;captions(true)}
    tick?.(c);if((to!=null&&c>=to)||st===0){clearInterval(iv);done?.(c)}},80);timers.push(iv)};
  P.ready?start():P.onready=start}
@@ -151,34 +156,41 @@ async function fresh(){if(LOCAL||!VER||playing||$(".edit")||Date.now()-looked<6e
  try{const v=(await(await fetch("version.txt?t="+looked,{cache:"no-store"})).text()).trim();
   if(/^\d+$/.test(v)&&v!==VER&&sessionStorage.getItem("jgw-tried")!==v&&!playing&&!$(".edit")){sessionStorage.setItem("jgw-tried",v);location.replace("./?v="+v+location.hash)}}catch{}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)fresh()});
-// 紅包：總額照輪數分，越後面越多，盡量湊成 100、50 這種好包的數字。分不平均的零頭 rest 先放鍋底
+// 紅包：唱對一題就拿固定的金額，沒唱對不發。金額只挑好包又吉利的數字，不要有 4
 const sum=a=>a.reduce((t,v)=>t+v,0);
-function split(T,n,k){const W=n*(n+1)/2,raw=Math.floor(T/k),u=[500,100,50,10,5,1].find(u=>u*W<=raw)||1,per=raw-raw%u,pay=Array.from({length:n},(_,i)=>Math.floor(per*(i+1)/W/u)*u);pay[n-1]+=per-sum(pay);return{pay,rest:T-per*k}}
-const PRIZES=[0,1000,2000,3000,6000,10000];
+const LUCKY=[1,2,5,10,20,30,50,60,80,100,120,150,160,180,200,250,300,360,500,600,800,1000,1200,1500,1600,1800,2000,2500,3000,3600,5000,6000,8000,10000,12000,15000,16000,18000,20000,30000,50000,60000,80000,1e5];
+const lucky=v=>LUCKY.findLast(x=>x<=v)||0, MOST=20; // MOST：一隊最多唱幾首
+// 照總額和隊數，把一題多少和每隊幾首配好，全部唱對也不會超過總額。自己填金額的，就從金額算能唱幾首
+function plan(){const solo=cfg.mode==="ladder",k=solo?1:cfg.teams.length,T=cfg.prize;let n=solo?10:cfg.rounds,per=100;
+ if(T>0){if(cfg.own&&!solo){per=Math.min(cfg.own,Math.floor(T/k));n=Math.max(1,Math.min(MOST,Math.floor(T/per/k)))}else per=lucky(T/k/n)||Math.floor(T/k/n)}
+ return{solo,k,n,per,all:n*k,most:per*n*k}}
+const PRIZES=[0,2000,3000,6000,10000,20000];
 // 開局：點菜單
-function setup(){const t=el("section");const draw=()=>{const solo=cfg.mode==="ladder",k=solo?1:cfg.teams.length,n=solo?10:cfg.rounds,p=split(cfg.prize,n,k),set=v=>{cfg.prize=Math.min(999999,Math.max(0,v||0));draw()},step=cfg.prize<1000?100:cfg.prize<5000?500:1000;
+function setup(){const t=el("section"),num=e=>+e.target.value.replace(/\D/g,"");const draw=()=>{const{solo,k,n,per,all,most}=plan(),T=cfg.prize,set=v=>{cfg.prize=Math.min(999999,Math.max(0,v||0));draw()},step=T<1000?100:T<5000?500:1000;
  const opt=(on,fn,...x)=>el("button",{type:"button",class:"opt","aria-pressed":String(on),onclick:()=>{fn();draw()}},...x), q=(a,b)=>el("div",{class:"q"},a,b&&el("small",{},b)), chip=(on,label,fn)=>el("button",{type:"button","aria-pressed":String(on),onclick:()=>{fn();draw()}},label);
- const box=el("input",{type:"text",inputMode:"numeric",value:cfg.prize?cfg.prize.toLocaleString():"0","aria-label":"紅包總額",onfocus:e=>e.target.select(),onkeydown:e=>e.key==="Enter"&&e.target.blur(),onchange:e=>set(+e.target.value.replace(/\D/g,""))});
+ const box=(v,label,fn)=>el("input",{type:"text",inputMode:"numeric",value:v?v.toLocaleString():"0","aria-label":label,onfocus:e=>e.target.select(),onkeydown:e=>e.key==="Enter"&&e.target.blur(),onchange:e=>fn(num(e))});
+ const each=r=>lucky(T/k/r), pays=[10,5,3].filter((r,i,a)=>each(r)&&a.findIndex(x=>each(x)===each(r))===i);
  t.replaceChildren(topbar("點菜單"),el("div",{class:"slip"},
-  q("今天準備發多少紅包？"),el("div",{class:"money"},btn("−",()=>set(cfg.prize-step),"","" ),el("label",{},box,cfg.prize?"元":"不發錢，只比分數"),btn("＋",()=>set(cfg.prize+step),"go")),
-  el("div",{class:"chips six"},PRIZES.map(v=>chip(cfg.prize===v,v?v.toLocaleString():"不發錢",()=>{cfg.prize=v}))),
-  cfg.prize>0&&el("p",{class:"plan"},solo?"十道菜的紅包：":"每隊每一輪可以搶：",el("b",{},p.pay.map(v=>v.toLocaleString()).join("、")+" 元"),p.rest?"。分不平均的 "+p.rest+" 元先放鍋底。":"。越後面越大包。"),
-  cfg.prize>0&&el("div",{class:"chips"},chip(cfg.roll,"沒唱對的滾進下一道",()=>{cfg.roll=true}),chip(!cfg.roll,"沒唱對的收回來",()=>{cfg.roll=false})),
+  q("今天準備發多少紅包？"),el("div",{class:"money"},btn("−",()=>set(T-step)),el("label",{},box(T,"紅包總額",set),T?"元":"不發錢，只比分數"),btn("＋",()=>set(T+step),"go")),
+  el("div",{class:"chips six"},PRIZES.map(v=>chip(T===v,v?v.toLocaleString():"不發錢",()=>{cfg.prize=v}))),
+  T>0&&(solo?el("p",{class:"plan"},"唱對一道拿 ",el("b",{},per.toLocaleString()+" 元"),"，十道都對就拿 "+most.toLocaleString()+" 元。沒唱對的不發。"):
+   [q("唱對一題拿多少？","沒唱對的不發，留著"),el("div",{class:"pick3"},pays.map(r=>opt(!cfg.own&&n===r,()=>{cfg.own=0;cfg.rounds=r},el("b",{},each(r).toLocaleString()+" 元"),el("small",{},"每隊唱 "+r+" 首")))),
+    el("label",{class:"own"},"自己填",box(cfg.own?per:0,"唱對一題拿多少",v=>{cfg.own=v;draw()}),"元"),
+    el("p",{class:"plan"},"每隊唱 ",el("b",{},n+" 首"),"，一共 "+all+" 題，大約 "+Math.max(5,Math.round(all*2/5)*5)+" 分鐘。全部唱對會發 ",el("b",{},most.toLocaleString()+" 元"),"。")]),
   el("hr"),q("要哪一鍋？"),el("div",{class:"pick2"},opt(!solo,()=>{cfg.mode="team"},el("b",{},"鴛鴦鍋"),el("small",{},"各隊輪流唱")),opt(solo,()=>{cfg.mode="ladder"},el("b",{},"十全大補鍋"),el("small",{},"一隊挑戰十道"))),
   el("hr"),q("辣度","歌停下來後，要接唱幾句"),el("div",{class:"pick3"},LEVELS.map(([a,,b,c],i)=>opt(cfg.level===i,()=>{cfg.level=i},el("span",{class:"hots"},Array.from({length:i+1},()=>pic("f-chili"))),el("b",{},c),el("small",{},a),el("small",{},b)))),
   el("hr"),q(solo?"誰來挑戰？":"誰要開鍋？",solo?"":"2 到 6 隊"),(solo?cfg.teams.slice(0,1):cfg.teams).map((v,i)=>el("div",{class:"team"},el("input",{value:v,maxLength:10,"aria-label":"隊名 "+(i+1),oninput:e=>cfg.teams[i]=e.target.value}),!solo&&btn("移除",()=>{cfg.teams.splice(i,1);draw()},"",cfg.teams.length<=2))),
   !solo&&el("div",{class:"row",style:"margin-top:14px"},btn("加一隊",()=>{cfg.teams.push(["小孩隊","阿公阿嬤隊","姑姑隊","舅舅隊"].find(x=>!cfg.teams.includes(x))||"新隊伍");draw()},"",cfg.teams.length>=6)),
-  el("hr"),!solo&&[q("每隊唱幾首？"),el("div",{class:"chips"},[3,5,8].map(v=>chip(cfg.rounds===v,v+" 首",()=>{cfg.rounds=v})))],
+  el("hr"),!solo&&!T&&[q("每隊唱幾首？"),el("div",{class:"chips"},[3,5,8,10].map(v=>chip(cfg.rounds===v,v+" 首",()=>{cfg.rounds=v})))],
   q("想多久？"),el("div",{class:"chips"},[10,15,20,30].map(v=>chip(cfg.secs===v,v+" 秒",()=>{cfg.secs=v})))),
   el("div",{class:"row big",style:"justify-content:center;margin:26px 0 10px"},btn("開鍋！",begin,"go")))};draw();screen(t)}
 function begin(){cfg.teams=cfg.teams.map((t,i)=>t.trim()||"第 "+(i+1)+" 隊");save("cfg",cfg);baa();playing=true;awake();
- const solo=cfg.mode==="ladder",n=solo?10:cfg.rounds,money=cfg.prize>0,names=solo?cfg.teams.slice(0,1):cfg.teams,p=money?split(cfg.prize,n,names.length):{pay:Array.from({length:n},(_,i)=>100*(i+1)),rest:0};
- G={mode:cfg.mode,rounds:n,turn:0,total:money?cfg.prize:0,pay:p.pay,pool:p.rest,roll:money&&cfg.roll,used:new Set(),teams:names.map(name=>({name,pts:0,cards:[],help:{peek:1,replay:1,rescue:1}}))};board()}
+ const{solo,n,per}=plan(),names=solo?cfg.teams.slice(0,1):cfg.teams;
+ G={mode:cfg.mode,rounds:n,turn:0,total:cfg.prize,per,used:new Set(),teams:names.map(name=>({name,pts:0,cards:[],help:{peek:1,replay:1,rescue:1}}))};board()}
 const resume=g=>{G=g;$("#toast").classList.remove("on");beep([]);playing=true;awake();G.judged?next():board()};
 // 這一題判定過就換下一位；judged 是 2 代表那是最後一題
 function next(){const last=G.judged===2;G.judged=0;G.deal=null;G.turn++;last?finish():board()}
-const team=()=>G.teams[G.turn%G.teams.length], round=()=>Math.floor(G.turn/G.teams.length), dish=()=>G.turn+1, dishes=()=>G.rounds*G.teams.length;
-const worth=()=>G.pay[Math.min(round(),G.pay.length-1)], prize=()=>worth()+(G.roll?G.pool:0);
+const team=()=>G.teams[G.turn%G.teams.length], dish=()=>G.turn+1, dishes=()=>G.rounds*G.teams.length;
 const cash=v=>v.toLocaleString()+(G.total?" 元":" 分"), given=()=>sum(G.teams.map(t=>t.pts));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // 題組：每一種火鍋料是一組歌。除了分類，還從歌名和歌手湊出特別題組
@@ -199,23 +211,24 @@ function board(){if(!songs.some(s=>!G.used.has(s.id))){G.used.clear();toast("歌
   return el("button",{type:"button",class:"food",style:`left:${x}%;top:${y}%;animation-delay:${-i*.5}s`,onclick:e=>grab(e.currentTarget,t)},pic("f-"+t.food),el("b",{},t.name))}))};
  const grab=(n,t)=>{if(pan.classList.contains("taken"))return;pan.classList.add("taken");n.classList.add("got");beep([[740,.08],[988,.14]]);const s=pic("sticks","sticks");s.style.left=n.style.left;s.style.top=n.style.top;pan.append(s);const my=run;setTimeout(()=>my===run&&plates(t),1150)};
  fill();
- screen(el("section",{class:"boardp pick"},el("div",{class:"top"},homeBtn(),el("h2",{},"第 "+dish()+" 道",el("small",{},"共 "+dishes()+" 道")),G.turn>0&&twice("結帳","確定結帳",finish),el("span",{class:"tag"},pic("envelope"),cash(prize()))),who(),purse(),
-  el("div",{class:"mid"},el("h2",{},team().name+"，夾一個料！"),G.roll&&G.pool>0&&el("p",{},"鍋底有 "+cash(G.pool)+"，這一道一起撈")),pan,el("div",{class:"row foot"},levels(),btn("換一鍋料",fill,"line"))))}
+ screen(el("section",{class:"boardp pick"},el("div",{class:"top"},homeBtn(),el("h2",{},"第 "+dish()+" 道",el("small",{},"共 "+dishes()+" 道")),G.turn>0&&twice("結帳","確定結帳",finish),el("span",{class:"tag"},pic("envelope"),cash(G.per))),who(),purse(),
+  el("div",{class:"mid"},el("h2",{},team().name+"，夾一個料！")),pan,el("div",{class:"row foot"},levels(),btn("換一鍋料",fill,"line"))))}
 // 夾到一組，端出三首讓人挑
 function plates(t){const three=shuffle([...t.songs]).slice(0,3);
- screen(el("section",{class:"boardp"},el("div",{class:"top"},homeBtn(),el("h2",{},"第 "+dish()+" 道"),el("span",{class:"tag"},pic("envelope"),cash(prize()))),el("div",{class:"mid"},el("h2",{},t.name),el("p",{},team().name+"挑一首會唱的")),
+ screen(el("section",{class:"boardp"},el("div",{class:"top"},homeBtn(),el("h2",{},"第 "+dish()+" 道"),el("span",{class:"tag"},pic("envelope"),cash(G.per))),el("div",{class:"mid"},el("h2",{},t.name),el("p",{},team().name+"挑一首會唱的")),
   el("div",{class:"plates"},three.map(s=>{const w=total(goal(s,cfg.level));return el("button",{type:"button",class:"plate",onclick:()=>{G.used.add(s.id);keep();beep([[740,.08],[988,.14]]);song(s,t)}},el("span",{},pic("bowl"),pic("f-"+t.food)),el("div",{},el("b",{},s.title),el("small",{},s.artist+(w?"・接 "+w+" 個字":""))))})),
   el("div",{class:"row",style:"justify-content:center;margin:auto"},t.songs.length>3&&btn("換三首",()=>plates(t),"line"),btn("放回鍋裡重夾",board,"line"))))}
 // 一題：聽歌、接唱、對答案、判定
 const LEAD=3, BACK=4.5; // 提早幾秒開始播（先看歌名，等 YouTube 的按鈕消失）、對答案時倒回幾秒
 function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"soup"}),h=team().help,demoing=G.mode==="demo";
- screen(el("section",{class:"stage"},el("div",{class:"bar"},homeBtn(),el("div",{class:"name"},el("b",{},s.title),el("span",{},s.artist)),el("span",{class:"tag"+(demoing?" dark":"")},demoing?"試吃":[pic("envelope"),cash(prize())])),
+ screen(el("section",{class:"stage"},el("div",{class:"bar"},homeBtn(),el("div",{class:"name"},el("b",{},s.title),el("span",{},s.artist)),el("span",{class:"tag"+(demoing?" dark":"")},demoing?"試吃":[pic("envelope"),cash(G.per)])),
   el("div",{class:"tv"},el("div",{id:"slot"}),el("p",{id:"tip",role:"status",hidden:true}),el("div",{class:"knobs"},el("i"),el("i"))),soup,el("div",{class:"pal"},hot("sing"),el("div",{class:"say left"},"")),ctl));
  let phase="",cutAt=s.cut,remain=0,cells=null,lit=[];const g=goal(s,cfg.level),words=total(g),endAt=g.at(-1)?.at??null; // g：這一題要接唱的句子。沒數過字數的歌是空的，照舊只說「下一句」
  const skip=()=>demoing?demo(G.n+1):from&&from.songs.some(x=>!G.used.has(x.id))?plates({...from,songs:from.songs.filter(x=>!G.used.has(x.id))}):board();
  const setCtl=(...k)=>{ctl.replaceChildren(...k.flat().filter(Boolean));place()};
  const bowl=(t,on)=>{cells=on&&words?grid(g):null;soup.replaceChildren(el("div",{class:"hint"},...t),...(cells?[cells]:[]),...(cells&&(demoing||!G.turn)?[el("small",{},"一顆湯圓一個字")]:[]));place()};
  P.err=()=>{phase="error";stopAll();cover(el("div",{class:"t1"},"這支影片不能播"),el("div",{class:"t2"},"可能被下架了，換一首"));mood("lose","換一首，不扣求救");setCtl(btn("換下一首",skip,"go"));keys={}};
+ P.wait=on=>{if(phase==="listen")mood(on?"wait":"sing",on?"歌快來了，先喝口湯":"聽好喔，等一下就換你")};
  const listen=()=>{phase="listen";const at=Math.max(0,s.start-LEAD);let card=true;mood("sing",demoing?"先聽歌，停了就換你唱":"聽好喔，等一下就換你");
   bowl(words?["歌停下來，"+team().name+"要接 ",el("b",{},String(words))," 個字"]:["歌停下來，"+team().name+"接下一句"]);cover(el("div",{class:"t1"},s.title),el("div",{class:"t2"},s.artist));
   const early=!words&&!demoing;setCtl(early&&btn(["現在停",kbd("空白鍵")],cut,"go"),!demoing&&btn("重播",()=>{stopAll();listen()},"line"));keys=early?{" ":cut}:{}; // 有湯圓的歌要停在數好的地方，不能提早停
@@ -227,9 +240,9 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
   keys={" ":reveal};timers.push(setInterval(()=>{if(remain<=0)return;remain--;num.textContent=remain;if(remain===5&&!demoing)mood("nervous","快點快點！");if(remain<=3&&remain>0)beep([[520,.12]]);if(!remain){beep([[300,.5]]);num.textContent="時間到"}},1000))}
  // 偷看：靜音放一秒多的下一句，看一眼影片上的字幕再蓋起來
  function peek(){phase="peek";stopAll();keys={};setCtl();mood("nervous","快看，只有一眼！");cover();P.yt.mute();const done=()=>{if(phase!=="peek")return;stopAll();P.yt.unMute();count()};playFrom(s,cutAt+.05,cutAt+1.5,done,null,0);hider.hidden=true}
- // 對答案：原唱唱到哪，湯圓就一顆一顆變金色。唱完最後一顆就停
- function light(c){if(!cells||!endAt)return;const all=[...cells.querySelectorAll("i")];let k=0,from=cutAt;for(const l of g){if(l.at==null)return;for(let j=0;j<l.n;j++,k++)if(c>=from+(l.at-from)*(j+.55)/l.n)all[k]?.classList.add("on");from=l.at}}
- const original=()=>{stopAll();cover();cells?.querySelectorAll("i.on").forEach(n=>n.classList.remove("on"));mood("nervous","對答案，好緊張…");playFrom(s,Math.max(0,cutAt-BACK),endAt,()=>{if(!endAt)return;stopAll();light(1e9);cover(duet("nervous",el("div",{class:"t1"},"唱對了嗎？"),el("div",{class:"t2"},words+" 個字都對才算")));mood("nervous","大家一起判！")},light)};
+ // 對答案：原唱唱到哪個字，那顆湯圓就變金色。唱完最後一顆就停
+ let when=[];function light(c){if(!cells||!endAt)return;const all=cells.querySelectorAll("i");all.forEach((n,k)=>{if(c+.05>=(when[k]??1e9))n.classList.add("on")})}
+ const original=()=>{stopAll();cover();cells?.querySelectorAll("i.on").forEach(n=>n.classList.remove("on"));when=times(s,g,cutAt);mood("nervous","對答案，好緊張…");playFrom(s,Math.max(0,cutAt-BACK),endAt,()=>{if(!endAt)return;stopAll();cells?.querySelectorAll("i").forEach(n=>n.classList.add("on"));cover(duet("nervous",el("div",{class:"t1"},"唱對了嗎？"),el("div",{class:"t2"},words+" 個字都對才算")));mood("nervous","大家一起判！")},light)};
  function reveal(){if(phase!=="sing")return;phase="reveal";original();judge()}
  function judge(){setCtl(btn(["唱對了",kbd("Y")],()=>result(s,true),"yes"),btn(["沒唱對",kbd("N")],()=>result(s,false),"no"),btn("再聽原唱",original,"line"),!TOUCH&&!words&&btn("以後都停在這裡",()=>{Object.assign(s,{mine:1,cut:Math.round(cutAt*10)/10});s.start=Math.min(s.start,Math.max(0,s.cut-10));keepSongs();toast("記住了，《"+s.title+"》停在 "+s.cut+" 秒")},"line"));
   keys={y:()=>result(s,true),n:()=>result(s,false)}}
@@ -237,9 +250,9 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
 function result(s,ok){P.err=null;beep(ok?[[523,.15],[659,.15],[784,.15],[1047,.5]]:[[330,.25],[247,.5]]);
  const yell=el("div",{class:"shout"},ok?"唱對了！":"差一點！"),face=hot(ok?"win":"lose"),show=(...k)=>{screen(el("section",{class:"res"+(ok?" win":"")},face,yell,...k));if(ok){rays();rain(30)}};
  if(G.mode==="demo"){G=null;playing=false;awake();return show(el("p",{},ok?"正式玩的時候，唱對就拿到這一道的紅包。":"沒關係，正式玩的時候再拚回來。"),el("p",{},"卡住了，每隊可以各用一次「偷看一眼」「再聽一次」「全家救援」。"),el("div",{class:"row big",style:"justify-content:center"},btn("開鍋！",setup,"go"),btn("再試吃一首",()=>demo(),"line"),btn("回首頁",goHome,"line")))}
- const t=team(),w=worth(),all=prize(),pot=G.pool;if(ok){t.pts+=all;t.cards.push(s);if(G.roll)G.pool=0}else if(G.roll)G.pool+=w;
- const last=G.mode==="ladder"?(!ok||round()>=9):G.turn+1>=dishes();G.judged=last?2:1;keep();
- show(ok?el("div",{class:"bag"},pic("envelope"),el("div",{},t.name+"拿到",el("strong",{},cash(all)),pot&&G.roll?el("small",{},"含鍋底 "+cash(pot)):"")):el("p",{class:"big"},G.mode==="ladder"?"挑戰結束，"+t.name+"帶走 "+cash(t.pts):G.roll?cash(w)+"沉到鍋底，"+(last?"留到明年再撈":"下一道一起撈"):"沒關係，下一道再來"),
+ const t=team();if(ok){t.pts+=G.per;t.cards.push(s)}
+ const last=dish()>=dishes();G.judged=last?2:1;keep();
+ show(ok?el("div",{class:"bag"},pic("envelope"),el("div",{},t.name+"拿到",el("strong",{},cash(G.per)),t.cards.length>1&&el("small",{},"今天一共 "+cash(t.pts)))):el("p",{class:"big"},G.total?"這一題的紅包先收回來":"沒關係，下一道再來"),
   btn(last?"結帳":["下一道",kbd("空白鍵")],next,"go big"));keys={" ":next}}
 // 結帳明細
 function finish(){playing=false;awake();drop();$("#toast").classList.remove("on");const r=[...G.teams].sort((a,b)=>b.pts-a.pts),top=r.filter(t=>t.pts===r[0].pts),out=given(),solo=G.mode==="ladder";
@@ -251,7 +264,7 @@ function finish(){playing=false;awake();drop();$("#toast").classList.remove("on"
   el("div",{class:"row big",style:"justify-content:center;margin-top:30px"},btn("再來一鍋",setup,"go"),btn("回首頁",goHome,"line")))));if(out){rays();rain(34)}G=null;beep([[523,.2],[659,.2],[784,.2],[1047,.6]])}
 // 試吃：拿一首歌走一遍，不計分，也不影響玩到一半的那一局
 const DEMOS=["朋友","月亮代表我的心","恭喜恭喜"];
-function demo(n=0){G={mode:"demo",n,turn:0,rounds:1,total:0,pay:[0],pool:0,used:new Set(),teams:[{name:"你",pts:0,cards:[],help:{}}]};beep([]);playing=true;awake();song(DEF.find(d=>d.title===DEMOS[n%DEMOS.length])||DEF[0])}
+function demo(n=0){G={mode:"demo",n,turn:0,rounds:1,total:0,per:0,used:new Set(),teams:[{name:"你",pts:0,cards:[],help:{}}]};beep([]);playing=true;awake();song(DEF.find(d=>d.title===DEMOS[n%DEMOS.length])||DEF[0])}
 // 使用教學。網址後面加 #help 會直接打開這一頁
 let installer=null, dev=IOS?"iPhone":TOUCH?"Android":"電腦"; // installer：Android 的 Chrome 准許安裝時給的，拿來做「安裝」按鈕
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();installer=e;$("#h-app")?.replaceWith(howInstall())});
@@ -272,7 +285,7 @@ function howInstall(){const line=/\bLine\//i.test(UA);
 function help(){screen(el("section",{class:"guide"},topbar("使用教學"),
  el("div",{class:"row"},[["裝成 App","app"],["怎麼玩","play"],["怎麼加歌","add"],["遇到問題","ask"]].map(([t,k])=>btn(t,()=>$("#h-"+k).scrollIntoView(),"line"))),
  howInstall(),
- el("div",{class:"panel",id:"h-play"},el("h3",{},"怎麼玩"),steps("選一鍋。「鴛鴦鍋」分隊對抗，「十全大補鍋」一隊挑戰十道。","在點菜單填今天準備發多少紅包，打上隊名，按「開鍋」。紅包會自動分到每一道，越後面越大包。","輪到的那一隊夾一個料，再挑一首會唱的歌。","歌放到一半會停，換你接著唱。一顆湯圓一個字，一盤一句。","唱完按「唱完了，對答案」。原唱唱到哪，湯圓就一顆一顆變金色。","都唱對就按「唱對了」，拿走這一道的紅包。不然就按「沒唱對」。","最後會有結帳明細，寫每一隊拿多少、還剩多少。"),
+ el("div",{class:"panel",id:"h-play"},el("h3",{},"怎麼玩"),steps("選一鍋。「鴛鴦鍋」分隊對抗，「十全大補鍋」一隊挑戰十道。","在點菜單填今天準備發多少紅包，選唱對一題拿多少，打上隊名，按「開鍋」。","輪到的那一隊夾一個料，再挑一首會唱的歌。","歌放到一半會停，換你接著唱。一顆湯圓一個字，一盤一句。","唱完按「唱完了，對答案」。原唱唱到哪，湯圓就一顆一顆變金色。","都唱對就按「唱對了」，拿走這一題的紅包。按「沒唱對」就不發，換下一隊。","最後會有結帳明細，寫每一隊拿多少、還剩多少。"),
   el("p",{},"辣度就是難度："+LEVELS.map(([,,d,t])=>t+d).join("，")+"。夾料的畫面隨時可以換，輪到長輩或小孩就選小辣。"),
   el("p",{},"卡住的時候，每隊可以各用一次「偷看一眼」（看一下下一句的字幕）、「再聽一次」和「全家救援」（多 20 秒，大家一起唱）。"),el("p",{},"遊戲只幫忙記帳，紅包還是要大人自己包。"),btn("試吃一首",()=>demo(),"go")),
  el("div",{class:"panel",id:"h-add"},el("h3",{},"怎麼加歌"),steps("打開 YouTube，找到想加的歌。選畫面上有歌詞的，大家才看得到答案。","按影片下面的「分享」，再按「複製連結」。","回到遊戲，按「歌單」，再按「加一首」，貼上連結。","歌會開始播，聽到要停的地方，按「停在這裡」。","想要有湯圓，就填後面幾句各有幾個字。不填也能玩。","確認歌名，按「儲存」。"),
