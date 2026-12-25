@@ -1,14 +1,14 @@
 {
  "name": "圍爐接歌王",
  "short_name": "接歌王",
- "description": "過年接歌遊戲：歌放到一半會停，下一句換你唱。",
+ "description": "過年接歌遊戲：歌停了換你唱，唱對搶紅包。",
  "lang": "zh-Hant",
  "id": "./",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#c4211b",
- "theme_color": "#c4211b",
+ "background_color": "#5a2391",
+ "theme_color": "#24105a",
  "icons": [
   { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
   { "src": "icon.png", "sizes": "512x512", "type": "image/png" },
