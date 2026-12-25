@@ -37,7 +37,7 @@ let lock=null,playing=false;
 const awake=async()=>{try{if(playing&&!document.hidden)lock=await navigator.wakeLock?.request("screen");else await lock?.release()}catch{}};
 document.addEventListener("visibilitychange",awake);
 // YouTube 播放器
-const P={ready:false,yt:null,err:null,failed:false,cur:null,cc:"off",ccOn:false,ccAt:0,live:false};
+const P={ready:false,yt:null,err:null,failed:false,cur:null,cc:"off",ccOn:false,ccAt:0,auto:false}; // auto：手機上已經有一首歌不用點就自己開始
 function boot(){window.onYouTubeIframeAPIReady=()=>{P.yt=new YT.Player("yt",{width:"100%",height:"100%",playerVars:{controls:0,disablekb:1,fs:0,rel:0,playsinline:1,iv_load_policy:3,hl:"zh-TW",cc_lang_pref:"zh-Hant",origin:location.origin},events:{onReady:()=>{P.ready=true;P.onready?.()},onApiChange:()=>captions(),onError:e=>{P.cur=null;P.err?.(e.data)}}})};
 // 手機沒有標楷體：向 Google 字型要一份只含標題用字的楷體，有標楷體的電腦不會下載
 const glyphs=[...new Set("圍爐接歌王前奏一下全家靜副歌一出滿堂紅羊今晚怎麼玩，選一類歌下一句換你！先保密唱對了差一點！時間到是今年這局大家都還沒開張平手帶走福點歌單共首調整加這支影片不能播、（）《》0123456789"+cats().join("")+cfg.teams.join("")+songs.map(s=>s.title).join(""))].join("");
@@ -63,14 +63,14 @@ const tip=t=>{const n=$("#tip");if(n){n.textContent=t;n.hidden=!t;place()}else i
 // 從 from 播到 to。歌遲遲沒動（廣告、網路慢、iPhone 要親手點影片才准出聲）就把播放器整個露出來給人點，動了再收回
 function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{P.ad=on;wrap.classList.toggle("touch",on)};
  wrap.hidden=false;bare(false);tip("");show(s);const my=run;let seen=0,last=-1;
- const start=()=>{if(my!==run)return;P.cc=s.cc||"auto";P.yt.setVolume(vol);const st0=P.yt.getPlayerState?.();
-  if(P.cur===s.yt&&[1,2,3].includes(st0)){P.yt.seekTo(from,true);P.yt.playVideo()}else{P.cur=s.yt;P.yt.loadVideoById({videoId:s.yt,startSeconds:from})}
+ const start=()=>{if(my!==run)return;P.cc=s.cc||"auto";P.yt.setVolume(vol);const again=P.cur===s.yt&&[1,2,3].includes(P.yt.getPlayerState?.());
+  if(again){P.yt.seekTo(from,true);P.yt.playVideo()}else{P.cur=s.yt;P.yt.loadVideoById({videoId:s.yt,startSeconds:from})}
   let moved=Date.now();const iv=setInterval(()=>{const c=P.yt.getCurrentTime?.()||0,st=P.yt.getPlayerState?.(),now=Date.now();
    const on=st===1&&(seen||c>=from-1.5&&c<from+4);
-   if(on&&last>=0&&c>last){moved=now;P.live=true;if(!seen){seen=now;captions(true)}if(P.ad){bare(false);tip("")}}
+   if(on&&last>=0&&c>last){moved=now;if(!seen){seen=now;if(!P.ad&&!again)P.auto=true;captions(true)}if(P.ad){bare(false);tip("")}}
    last=on?c:-1;
-   const first=TOUCH&&!P.live;
-   if(!P.ad&&st!==0&&now-moved>(first?1800:7000)&&(!seen||st!==2||$("#tip"))){bare(true);cover();tip(seen?"歌停住了，點一下影片繼續":first?"手機要先點一下影片，歌才會開始":"歌還沒開始。有廣告就等它播完或按略過，沒畫面就點一下影片");place()}
+   const first=TOUCH&&!P.auto;
+   if(!P.ad&&st!==0&&now-moved>(first?2500:7000)&&(!seen||st!==2||$("#tip"))){bare(true);cover();tip(seen?"歌停住了，點一下影片繼續":first?"手機要先點一下影片，歌才會開始":"歌還沒開始。有廣告就等它播完或按略過，沒畫面就點一下影片");place()}
    if(!seen)return;if(seen>1&&now-seen>1500){seen=1;captions(true)}
    tick?.(c);if((to!=null&&c>=to)||st===0){clearInterval(iv);done?.(c)}},80);timers.push(iv)};
  P.ready?start():P.onready=start}
