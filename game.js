@@ -29,7 +29,7 @@ const MINE="自己加的歌";
 const DEF=DEFAULT_SONGS.map(clean), name=s=>s.title+"／"+s.artist, twin=s=>DEF.find(d=>d.yt===s.yt)||DEF.find(d=>name(d)===name(s));
 // 存檔裡 mine:1 是自己加的或改過的歌，照存的用；其他的一律換成網站上最新的內建版本。更早的存檔沒有 mine，和內建不同的就當成改過
 const VIEW=["yt","title","artist","start","cut","cc","zoom","x","y","hideAt","hide"], same=(a,b)=>VIEW.every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
-const settle=a=>{const has=new Set();return upgrade(a).map(s=>{const d=twin(s);return s.mine===1?s:d?(s.mine===0||same(s,d)?{...d}:{...s,mine:1}):s.mine===0?null:{...s,mine:1}}).filter(s=>s&&!has.has(s.yt)&&has.add(s.yt))};
+const settle=a=>{const has=new Set();return upgrade(a).map(s=>{const d=twin(s);if(d&&s.cat==="千禧年代")s={...s,cat:d.cat};return s.mine===1?s:d?(s.mine===0||same(s,d)?{...d}:{...s,mine:1}):s.mine===0?null:{...s,mine:1}}).filter(s=>s&&!has.has(s.yt)&&has.add(s.yt))};
 const saved=load("songs",null), stored=Array.isArray(saved)&&saved.length>0;
 const builtin=()=>DEF.map(d=>({...d})); // 複製一份，改歌單時不會動到內建的
 let songs=stored?settle(saved):builtin();
