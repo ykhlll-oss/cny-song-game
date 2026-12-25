@@ -27,8 +27,8 @@ const total=g=>g.reduce((t,l)=>t+l.n,0);
 // beat 是每個字唱出來的時間：和前一個字差幾個 0.05 秒，第一個字從停歌的地方算起。一個符號一個字（0-9a-zA-Z 是 0 到 61），前面有 + 就再加 62
 const B62="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const beats=s=>{let t=0,add=0;const out=[];for(const c of s.beat||""){if(c==="+"){add+=62;continue}t+=add+B62.indexOf(c);add=0;out.push(s.cut+t/20)}return out};
-// 沒有 beat 的歌用估的：一句裡的字平均分，最後一個字拉長一點
-const times=(s,g,cut)=>{const b=beats(s),out=[];if(b.length>=total(g)&&Math.abs(cut-s.cut)<.6)return b;let from=cut;for(const l of g){if(l.at==null)break;const u=(l.at-from)/(l.n+1.2);for(let j=0;j<l.n;j++)out.push(from+u*(j+.4));from=l.at}return out};
+// 沒有 beat 的歌用估的：一句裡的字平均分，停頓多留 1.2 個字，最後一個字拉長（比例是拿有 beat 的 127 首調出來的）
+const times=(s,g,cut)=>{const b=beats(s),out=[];if(b.length>=total(g)&&Math.abs(cut-s.cut)<.6)return b;let from=cut;for(const l of g){if(l.at==null)break;const u=(l.at-from)/(l.n+2+1.2*(l.cells.length-l.n));let t=from+u*.4;for(const k of l.cells){if(k==="gap")t+=1.2*u;else{out.push(t);t+=u}}from=l.at}return out};
 // 一首歌的完整欄位；舊歌單或匯入檔缺的補預設值
 const clean=s=>({v:2,id:s.yt,cat:s.cat,title:s.title,artist:s.artist,yt:s.yt,start:s.start,cut:s.cut,cc:s.cc==="off"?"off":"auto",...(s.mine!=null&&{mine:+!!s.mine}),
  zoom:num(s.zoom,1,1,3),x:num(s.x,.5,0,1),y:num(s.y,.5,0,1),ar:num(s.ar,null,.4,3),
