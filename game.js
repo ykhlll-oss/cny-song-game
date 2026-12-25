@@ -286,9 +286,9 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  const heard=new Set();
  function tapStar(e){if(phase!=="sing"||h.hint==null)return;const all=[...cells.querySelectorAll("i")],near=n=>{const r=n.getBoundingClientRect();return Math.hypot(e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2)},n=all.reduce((a,b)=>near(b)<near(a)?b:a),k=all.indexOf(n),w=times(s,g,cutAt);
   if(w[k]==null)return;if(!heard.has(k)){if(!h.hint)return toast("一字提示用完了");h.hint--;heard.add(k);keep()}
-  const line=ends(g)[k],from=w[k],to=Math.min(Math.max(from+.35,Math.min(w[k+1]??1e9,line)),from+1.3),pad=beats(s).length?.06:.2; // 沒有逐字時間的歌是估的，前後多放一點
+  const line=ends(g)[k],from=w[k],exact=beats(s).length>0,pad=exact?.06:.2,to=Math.min(Math.max(from+.26,Math.min((w[k+1]??1e9)-(exact?.06:-.1),line)),from+1.3); // 沒有逐字時間的歌是估的，前後多放一點
   phase="hint";stopAll();cells.classList.remove("ask");n.classList.add("heard","now");const hush=()=>{if(!$("#cover"))cover(duet("sing",el("div",{class:"t1"},"聽這個字"),el("div",{class:"note1"},"♪")))};$("#cover")?.remove();hush();mood("sing","聽到了嗎？只有一個字");for(const b of ctl.querySelectorAll("button"))b.disabled=true;keys={};
-  const done=()=>{if(phase!=="hint")return;stopAll();n.classList.remove("now");count()};playFrom(s,Math.max(0,from-pad),to+pad/2,done,hush)}
+  const done=()=>{if(phase!=="hint")return;stopAll();n.classList.remove("now");count()};playFrom(s,Math.max(0,from-pad),to,done,hush)}
  // 找人救援：請別隊幫唱（唱對平分紅包）、現場一起唱、傳 LINE 給不在場的人。選好才算用掉，選的時候不倒數
  function rescue(){phase="ask";stopAll();keys={};mood("lose","救命啊，誰會唱？");cover(duet("lose",el("div",{class:"t1"},"救命啊！"),el("div",{class:"t2"},"要找誰？")));
   const use=(more,say,snd="clone")=>{h.rescue=0;keep();remain=Math.max(0,remain)+more;sfx(snd);count();mood("win",say)}, others=G.teams.filter(t=>t!==team());
