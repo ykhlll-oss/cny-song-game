@@ -169,8 +169,9 @@ function playFrom(s,from,to,done,tick,vol=100){const bare=on=>{if(on!==P.ad)P.wa
    tick?.(c);if((to!=null&&c>=to)||st===0){clearInterval(iv);done?.(c)}},50);timers.push(iv)};
  P.ready?start():P.onready=start}
 const stopAll=()=>{timers.forEach(clearInterval);timers=[];if(P.ready){P.yt.pauseVideo();quiet(false)}};
-// 換地方播之前用這個，不先暫停：一暫停，YouTube 會在正中間閃一個大圖示，放大看字的時候剛好擋住
-const hush=()=>{timers.forEach(clearInterval);timers=[]};
+const hush=()=>{timers.forEach(clearInterval);timers=[]}; // 要馬上接著播別的地方，就不用先暫停
+// YouTube 每次換地方播，正中間都會留一個圖示，大約四秒才消失。要看的字剛好在正中間，就提早一點開始播，等圖示不見了再打開
+const ahead=(cs,least)=>{const f=$("#yt"),W=f?.offsetWidth||0,H=W*9/16;return cs.some(c=>c&&Math.abs(c.cx-.5)*W<34+c.w*W/2&&Math.abs(c.cy-.5)*H<34+c.h*H/2)?4.4:least};
 // 主角：小羊主唱（c）和黑貓主唱（n）。一張圖排好一格一格的動作，照時間換格子。[幾格, 每格幾毫秒]，每排四格
 const MOVES={sing:[8,105],wait:[8,150],win:[8,80],nervous:[4,85],lose:[6,170]}, NAMES={c:"小羊主唱",n:"黑貓主唱"};
 const act=(n,k)=>{if(!n||n.dataset.m===k)return;n.dataset.m=k;n.style.backgroundImage=`url(img/${n.dataset.w}-${k}.webp)`;n.style.backgroundSize="400% "+Math.ceil(MOVES[k][0]/4)*100+"%"};
@@ -198,7 +199,7 @@ const lines=(c="")=>fx("back "+c);
 // 首頁
 const LINES=["今晚的接歌王，就是你！","點歌嗎？我們全都會彈。","唱對有紅包，咩～","忘詞沒關係，我幫你打鼓。","全場觀眾都在等你喔！","喵，我只是暖場。"];
 function home(){const g=restore();if(location.hash)history.replaceState(null,"",location.pathname+location.search);
- const say=el("div",{class:"say down pop"},LINES[0]),show=el("div",{class:"show"},band("sing",Math.random()<.5?"c":"n"),say);let n=0;
+ const say=el("div",{class:"say down pop"},LINES[0]),show=el("div",{class:"front"},band("sing",Math.random()<.5?"c":"n"),say);let n=0;
  show.onclick=()=>{n++;say.textContent=LINES[n%LINES.length];hop(say);sfx(n%2?"n":"c");mood(n%3===2?"win":"sing")};
  const mode=(k,c,p,a,b)=>el("button",{type:"button",class:"mode "+c,onclick:()=>{cfg.mode=k;setup()}},el("i",{class:"ic "+p}),el("b",{},a),el("small",{},b)), sound=()=>"音效："+(cfg.mute?"關":"開"), mute=btn(sound(),()=>{cfg.mute=cfg.mute?0:1;save("cfg",cfg);mute.textContent=sound();sfx("pick")},"line");
  screen(el("section",{class:"home"},pic("title","title","圍爐接歌王"),show,
@@ -330,7 +331,7 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
  // 放大影片上的一個字，看一秒半，再接回去唱
  function zoom(k){const c=spot[k],now=P.ready?P.yt.getCurrentTime():0,back=phase==="listen"&&now<s.cut-AGAIN?Math.max(at,now-1):null;let open=false;phase="spot";hush();keys={};hider.hidden=true;setCtl();mood("nervous","翻開第 "+(k+1)+" 個字…");cover(led("nervous",el("div",{class:"t1"},"翻字中…")));quiet(true);
   const end=()=>{if(phase!=="spot")return;stopAll();show(s);cells?.querySelectorAll("i")[k]?.classList.add("show");mood("win","想起來了嗎？");live?flow(back??Math.max(at,s.cut-AGAIN)):back!=null?listen():count()};
-  playFrom(s,Math.max(0,c.t-1.2),c.t+1.5,end,t=>{if(open||t<c.t-.15||P.ad)return;open=true;cover(el("div",{class:"spot"}),el("div",{class:"which"},"第 "+(k+1)+" 個字"));$("#cover").classList.add("hole");view={...s,spot:c};place();sfx("star",4)},0)}
+  playFrom(s,Math.max(0,c.t-ahead([c],1)),c.t+1.5,end,t=>{if(open||t<c.t-.15||P.ad)return;open=true;cover(el("div",{class:"spot"}),el("div",{class:"which"},"第 "+(k+1)+" 個字"));$("#cover").classList.add("hole");view={...s,spot:c};place();sfx("star",4)},0)}
  // 找人救援：請別隊幫唱（唱對平分紅包）、現場一起唱、傳 LINE 給不在場的人。選好才算用掉
  function rescue(){phase="ask";stopAll();keys={};hider.hidden=true;mood("lose","救命啊，誰會唱？");cover(led("lose",el("div",{class:"t1"},"救命啊！"),el("div",{class:"t2"},"要找誰？")));
   const use=(more,say1,snd="clone")=>{h.rescue=0;keep();remain=Math.max(0,remain)+more;sfx(snd);resume();mood("win",say1)}, others=G.teams.filter(t=>t!==team());
@@ -339,7 +340,7 @@ function song(s,from){const ctl=el("div",{class:"ctl"}),soup=el("div",{class:"so
    el("button",{type:"button",class:"line",onclick:async()=>{if(await callFor(s,g)){if(!live)return use(60,"傳出去了，等一下回音","peek");h.rescue=0;keep();setCtl(btn("接著唱",resume,"go"));mood("wait","傳出去了，等一下回音")}}},"傳 LINE 求救",el("small",{},live?"歌先等你":"多 60 秒")),btn("先不用",resume,"line"));for(const b of ask.children)b.dataset.own=1;setCtl(ask)}
  // 偷看：靜音放一秒多的下一句，看一眼影片上的字幕再蓋起來
  function peek(){phase="peek";hush();keys={};setCtl();mood("nervous","快看，只有一眼！");cover(led("nervous",el("div",{class:"t1"},"看好喔！")));quiet(true);let open=false;const end=()=>{if(phase!=="peek")return;stopAll();resume()};
-  playFrom(s,Math.max(0,cutAt-1.1),cutAt+1.6,end,t=>{if(open||t<cutAt+.05||P.ad)return;open=true;cover()},0);hider.hidden=true}
+  playFrom(s,Math.max(0,cutAt-ahead(Object.values(spot).slice(0,g[0]?.n),1)),cutAt+1.6,end,t=>{if(open||t<cutAt+.05||P.ad)return;open=true;cover()},0);hider.hidden=true}
  // 對答案：原唱唱到哪個字，那顆星星就翻過來，叮一聲。一句裡越後面音越高，唱完最後一顆就停
  const pitch=g.flatMap(l=>Array.from({length:l.n},(_,j)=>j));
  function light(c){if(!cells||!endAt)return;let hit=-1;cells.querySelectorAll("i").forEach((n,k)=>{if(c+.06>=(when[k]??1e9)&&!n.classList.contains("on")){n.classList.add("on");hit=k}});if(hit>=0)sfx("star",pitch[hit])}
